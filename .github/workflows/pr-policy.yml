@@ -12,6 +12,9 @@ name: pr-policy
 #
 # The job is deliberately NOT named `pr-policy`: the CLI posts a check-run with
 # exactly that name, which the default-branch ruleset requires.
+#
+# auto_merge_enabled / auto_merge_disabled let pr-policy's `auto-merge` check
+# record which head auto-merge was armed on (rmartz/pr-policy#139).
 
 on:
   pull_request_target:
@@ -26,11 +29,13 @@ on:
         unlabeled,
         ready_for_review,
         converted_to_draft,
+        auto_merge_enabled,
+        auto_merge_disabled,
       ]
 
 permissions:
   checks: write # post the pr-policy check-run
-  pull-requests: write # write the labels pr-policy owns (CI approval needed)
+  pull-requests: write # write the labels pr-policy owns (CI approval needed) and the auto-merge marker comment
   contents: read # read changed files at the merge base and head
   statuses: write # post the pr-policy commit status and one per policy check (pr-policy / <check>)
 
