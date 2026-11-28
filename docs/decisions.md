@@ -454,64 +454,38 @@ for `UAT passed`, which a head-bound sign-off needs after any push anyway.
 
 ### Auto-merge is bound to the change it was armed on
 
-GitHub keeps auto-merge enabled across new pushes, so a review fix or conflict
-resolution pushed after arming would merge with no new review. The
-[`auto-merge` check](checks/auto-merge.md) fails `pr-policy` when the head that
-would merge carries a different change from the head auto-merge was armed on.
-It lives here, not in merge-safety, because it judges the PR's own change, not
-its safety as the base moves. It sits inside the one required verdict, so no
-consumer adds a required check.
+GitHub keeps auto-merge enabled across new pushes, so a fix pushed after arming
+would merge unreviewed. The [`auto-merge` check](checks/auto-merge.md) fails
+`pr-policy` when the head that would merge carries a different change from the
+armed head. It judges the PR's own change, not its safety as the base moves, so
+it lives here rather than in merge-safety, inside the one required verdict.
 
-- **Same change, not same SHA.** Binding to the SHA would block every branch
-  update, and merge-safety asks for those. So the check compares each head's
-  merge-base diff without hunk offsets, like a patch-id. Context lines stay in,
-  so a moved line counts as a change; a base edit inside a hunk's context then
-  blocks too, which fails closed. A clean update or rebase re-arms; anything
-  that changes the PR's hunks blocks.
-- **A block, not a hold.** The author clears it by disabling and re-enabling
-  auto-merge after re-reviewing, so nothing waits only on someone else.
-- **Fail closed.** Auto-merge enabled before this check existed, with the head
-  moved since, has no record and blocks. That strands nothing: one
-  disable-and-re-enable re-arms it.
-- **A bot's own PR, armed by a bot, is exempt.** bot-automerge arms by rule
-  with its App's token and re-judges every head, and Dependabot rebases
-  legitimately move a lockfile. The exemption needs a bot enabler, a bot
-  author, and only that bot's verified commits, so a person's fix pushed onto
-  a Dependabot PR is guarded. It reads actor types, so no fleet App is named
-  here. Commits are PR content, so this stays inside "content, not history".
-  The stated limit: it assumes a bot that arms its own PR re-judges every head.
-  An agent running as a GitHub App would be exempt; agents that act with the
-  user's token are not. A consumer-listed allow-list of enablers was rejected
-  for now: empty by default it would guard bot-automerge, whose Dependabot
-  rebases legitimately move the change.
+- **Same change, not same SHA.** Binding to the SHA would block the branch
+  updates merge-safety asks for, so each head's merge-base diff is compared
+  like a patch-id: offsets dropped, context kept.
+- **A block, not a hold**, and **fail closed**: the author clears it by
+  re-arming, and an unknown armed head (auto-merge enabled before this check
+  existed, say) blocks rather than passes.
+- **A bot's own PR, armed by a bot, is exempt** when every commit is that bot's
+  and verified. It reads actor types, so no fleet App is named. Its stated
+  limit: an agent running as a GitHub App would be exempt too. A consumer
+  allow-list was rejected for now, since an empty default would guard
+  bot-automerge, whose Dependabot rebases legitimately move the change.
 
 **The armed head is current state, recorded.** GitHub records when auto-merge
-was enabled but not on which head, so the check keeps its own record: a marker
-comment it owns, like the labels it owns. Which head the current auto-merge
-request was armed on is a fact about that request, as who applied a label is a
-fact about the label, so it stays inside "content, not history". The record is
-trusted only unedited and from the bot that posted pr-policy's commit status on
-the SHA it records, so neither a user's token nor another App can forge it. A
-workflow in the repo shares that identity under the Action and could, but it
-could fake the verdict too; the guard targets honest mistakes. A
-commit status was rejected because any write user can set one; a check-run
-because it can only be found from the very SHA it would record. Auto-merge
-enabled strictly after the head was pushed arms on that head without a record,
-so a cancelled run rarely matters.
+was enabled but not on which head, so the check keeps a marker comment it owns,
+like the labels it owns. Which head the current request was armed on is a fact
+about that request, as who applied a label is about the label, so it stays
+inside "content, not history". Findings now depend on facts beyond the diff,
+but the same facts still yield the same findings. A commit status was rejected
+as the record because any write user can set one; a check-run because it is
+found only from the SHA it would record. Trust and its limits are on
+[the check's page](checks/auto-merge.md#why-a-comment-and-how-it-resists-forgery).
 
-The caller needs `auto_merge_enabled` and `auto_merge_disabled` in its
-`pull_request_target` types (see
-[distribution.md](distribution.md#caller-triggers)). It ships as a `feat`: a
-caller without the new types fails closed, and nothing consumers rely on
-changes meaning. The one library-API change, `GitHubClient.send` also taking
-`DELETE`, widens a method the package's own clients implement; a caller's
-calls are unaffected, so it isn't the real break `!` is reserved for.
-
-The record makes findings depend on more than the diff: the same content can
-pass or block depending on when auto-merge was enabled and what pr-policy
-recorded. That is accepted for this check alone. Both inputs are current state
-of the PR's auto-merge request, and the same facts document still always yields
-the same findings.
+It ships as a `feat`. Callers need two new trigger types
+([distribution.md](distribution.md#caller-triggers)), and without them it fails
+closed. `GitHubClient.send` also taking `DELETE` widens a method the package's
+own clients implement; callers are unaffected, so it isn't a `!`.
 
 ## Open
 

@@ -204,9 +204,9 @@ export async function gatherAutoMerge(
 /**
  * Record `sha` as the armed head: post a new marker, then delete this same
  * identity's older markers except the newest trusted one (its SHA carries
- * pr-policy's status from this identity). The new marker is only trusted once
- * this run posts its status, so the kept one is the fallback if that never
- * happens. A new comment rather than an edit, because an edited marker is
+ * pr-policy's status from this identity). On a head with no status yet, the
+ * new marker isn't trusted until this run posts one, so the kept one is the
+ * fallback if that never happens. A new comment rather than an edit, because an edited marker is
  * never trusted. Another bot's comment is never touched. A failed post leaves
  * the old record; a failed status read skips the clean-up; a failed delete
  * leaves an older marker that the newer ones outrank.

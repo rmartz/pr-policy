@@ -68,7 +68,7 @@ reviewed SHA so GitHub refuses a moved head:
 `gh pr merge --auto --match-head-commit <sha>`, or GraphQL
 `enablePullRequestAutoMerge` with `expectedHeadOid`.
 
-### Why a comment, and why it can't be forged
+### Why a comment, and how it resists forgery
 
 pr-policy reads the PR through the API and never checks out its code, so the
 record has to live on GitHub, written with the caller's existing
@@ -80,7 +80,8 @@ record has to live on GitHub, written with the caller's existing
   and finding the armed head's run once the head has moved means already
   knowing the armed SHA.
 
-A marker is trusted only when all three hold:
+A marker is trusted only when it belongs to the current request (written at or
+after auto-merge was last enabled, rule 1) and all three hold:
 
 - **A bot authored it.** A user's token can't post a comment as a bot.
 - **Nobody has edited it** (`created_at` equals `updated_at`). A write
@@ -93,8 +94,8 @@ A marker is trusted only when all three hold:
   user can post a status, but not as that bot.
 
 So the caller needs `statuses: write`: without it no marker is ever trusted,
-and every move after arming blocks. A new marker is trusted only once the same
-run posts the status after it, so re-arming keeps the newest trusted marker
+and every move after arming blocks. A new marker on a head with no status yet
+isn't trusted until the same run posts one after it, so re-arming keeps the newest trusted marker
 as a fallback and deletes the same identity's others; it never touches another
 bot's. A status the run posts under a custom name must start with `pr-policy`
 (as `pr-policy (app)` does), or no marker is ever trusted. Each re-arm is a new
@@ -206,6 +207,9 @@ Known gaps, all narrow:
   that runs as a GitHub App, opening, committing to, and arming its own PR,
   would be exempt too. Agents here act with the user's token, so they are
   guarded.
+- **Concurrent runs.** A second run that lists comments before the first posts
+  its status can delete the first's not-yet-trusted marker. The second run
+  posts its own, so a record is lost only if its status fails too.
 - **Over 250 commits.** The PR commits list stops at 250, so a bot PR that
   long is never exempt.
 

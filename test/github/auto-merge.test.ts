@@ -9,6 +9,7 @@ vi.mock('../../src/lib/github.js', async () => {
 
 const { applyAutoMergeArm, gatherAutoMerge } = await import('../../src/github/auto-merge.js');
 const { changeFingerprint } = await import('../../src/checks/auto-merge/fingerprint.js');
+const { isBotArmed } = await import('../../src/checks/auto-merge/index.js');
 const { markerBody } = await import('../../src/checks/auto-merge/marker.js');
 
 const ARMED = 'a'.repeat(40);
@@ -166,6 +167,9 @@ describe.each(await transports())('gatherAutoMerge over %s', (_name, makeClient)
     github.responses.set(EVENTS, []);
     const facts = await gatherAutoMerge(target(), view(mergeBot, dependabot));
     expect(facts?.commits?.at(-1)).toEqual({ verified: false });
+    expect(facts !== undefined && isBotArmed(facts, dependabot)).toBe(false);
+    // Not exempt, so gathering carries on to the guard's reads.
+    expect(github.reads).toContain(EVENTS);
   });
 
   it('ignores a marker whose SHA has no pr-policy status from its author', async () => {
