@@ -177,12 +177,16 @@ describe('decideAutoMerge', () => {
           ]),
         ].join('\n'),
       );
-    const commit = (message: string, login = DEPENDABOT, verified = true): AuthoredCommit => ({
-      login,
-      verified,
-      message,
-    });
-    /** Armed on `armed`, now at `head`, whose fingerprints differ (a lockfile's context moved). */
+    const commit = (
+      message: string,
+      login = DEPENDABOT,
+      verified = true,
+      committer = 'web-flow',
+    ): AuthoredCommit => ({ login, verified, message, committer });
+    /**
+     * Armed on `armed`, now at `head`, which Dependabot force-pushed: the
+     * fingerprints differ (a lockfile's context moved), the changed lines don't.
+     */
     const rebuilt = (
       armed: AuthoredCommit,
       head: AuthoredCommit,
@@ -192,8 +196,11 @@ describe('decideAutoMerge', () => {
         armed: { sha: ARMED, at: '2026-11-01T11:00:05Z' },
         armedChange: 'before',
         headChange: 'after',
+        armedLines: 'lines',
+        headLines: 'lines',
         armedCommit: armed,
         headCommit: head,
+        headForcePush: { actor: DEPENDABOT, sha: HEAD },
         commits: [{ login: DEPENDABOT, verified: true }],
         ...extra,
       }),
@@ -243,13 +250,46 @@ describe('decideAutoMerge', () => {
       expect(effects(rebuilt(commit(message, DEPENDABOT, false), real))).toEqual(['block']);
     });
 
-    it('falls through when another commit on the PR isn’t Dependabot’s verified work', () => {
+    it('falls through when a person signed a commit naming Dependabot as its author', () => {
+      // GitHub verifies the committer's signature, not the author: a write
+      // user can sign a commit with Dependabot's author email.
       const message = bump(['foo', '2.0.0']);
-      const commits = [
-        { login: 'someone', verified: true },
-        { login: DEPENDABOT, verified: true },
-      ];
-      expect(effects(rebuilt(commit(message), commit(message), { commits }))).toEqual(['block']);
+      const spoof = commit(message, DEPENDABOT, true, 'someone');
+      expect(effects(rebuilt(commit(message), spoof))).toEqual(['block']);
+      expect(effects(rebuilt(spoof, commit(message)))).toEqual(['block']);
+      expect(
+        effects(rebuilt(commit(message), { ...commit(message), committer: undefined })),
+      ).toEqual(['block']);
+    });
+
+    it('falls through unless Dependabot force-pushed the current head', () => {
+      const message = bump(['foo', '2.0.0']);
+      const pushed = (headForcePush: AutoMergeFacts['headForcePush']) =>
+        effects(rebuilt(commit(message), commit(message), { headForcePush }));
+      expect(pushed({ actor: 'someone', sha: HEAD })).toEqual(['block']);
+      expect(pushed({ actor: DEPENDABOT, sha: ARMED })).toEqual(['block']);
+      expect(pushed(undefined)).toEqual(['block']);
+    });
+
+    it('blocks a recreate whose lockfile resolves different transitive versions', () => {
+      const message = bump(['foo', '2.0.0']);
+      const facts = rebuilt(commit(message), commit(message), { headLines: 'other lines' });
+      expect(effects(facts)).toEqual(['block']);
+      const unread = rebuilt(commit(message), commit(message), { armedLines: undefined });
+      expect(effects(unread)).toEqual(['block']);
+    });
+
+    it('falls through unless the PR is the one Dependabot commit', () => {
+      const message = bump(['foo', '2.0.0']);
+      const dependabotOnly = { login: DEPENDABOT, verified: true };
+      const two = [dependabotOnly, dependabotOnly];
+      const other = [{ login: 'someone', verified: true }];
+      expect(effects(rebuilt(commit(message), commit(message), { commits: two }))).toEqual([
+        'block',
+      ]);
+      expect(effects(rebuilt(commit(message), commit(message), { commits: other }))).toEqual([
+        'block',
+      ]);
       expect(effects(rebuilt(commit(message), commit(message), { commits: [] }))).toEqual([
         'block',
       ]);

@@ -77,6 +77,20 @@ describe('changeFingerprint', () => {
     expect(changeFingerprint([binary('one')])).not.toBe(changeFingerprint([binary('two')]));
   });
 
+  it('without context, keeps the added and removed lines but drops context and hunk boundaries', () => {
+    const lines = (patch: string) => changeFingerprint([file(patch)], { context: false });
+    expect(lines('@@ -1,2 +1,2 @@\n old\n-a\n+b')).toBe(
+      lines('@@ -9,3 +9,3 @@ x\n new\n-a\n@@ -20 +20 @@\n+b'),
+    );
+    expect(lines('@@ -1 +1 @@\n-a\n+b')).not.toBe(lines('@@ -1 +1 @@\n-a\n+c'));
+    expect(lines('@@ -1 +1 @@\n+b\n\\ No newline at end of file')).not.toBe(
+      lines('@@ -1 +1 @@\n+b'),
+    );
+    expect(changeFingerprint([file('@@ -1 +1 @@\n old\n+b')])).not.toBe(
+      changeFingerprint([file('@@ -1 +1 @@\n new\n+b')]),
+    );
+  });
+
   it('refuses a file list long enough to be truncated', () => {
     const files = Array.from({ length: COMPARE_FILE_LIMIT }, (_, i) =>
       file('@@ -1 +1 @@\n+x', { filename: `f${i}` }),

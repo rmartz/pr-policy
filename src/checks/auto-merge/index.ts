@@ -14,8 +14,9 @@
  *   current one (src/checks/auto-merge/fingerprint.ts). The same change (a
  *   clean branch update or rebase) passes and re-arms at the new head; a
  *   different one blocks until someone re-reviews and re-arms.
- * - A Dependabot PR whose armed and current heads are both Dependabot's
- *   verified commits, recording the same `updated-dependencies`, carries the
+ * - A Dependabot PR whose current head Dependabot force-pushed, with both
+ *   heads Dependabot's verified commits recording the same
+ *   `updated-dependencies` and the same added and removed lines, carries the
  *   same change even when a rebase moved the fingerprint's context lines
  *   (src/checks/auto-merge/dependabot-update.ts). It re-arms like a clean
  *   update.
@@ -27,6 +28,7 @@
  */
 import type {
   ArmRecord,
+  AuthoredCommit,
   AutoMergeFacts,
   CheckResult,
   CommitAuthorship,
@@ -68,27 +70,33 @@ export function isBotArmed(autoMerge: AutoMergeFacts, author?: PullRequestAuthor
   return commits.length > 0 && commits.every((commit) => verifiedBy(commit, author.login));
 }
 
+/** GitHub's committer login on a commit it created and signed, as for Dependabot's. */
+const GITHUB_COMMITTER = 'web-flow';
+
+/** Whether `commit` is Dependabot's, verified and committed by GitHub. */
+function dependabotCommit(commit: AuthoredCommit | undefined): commit is AuthoredCommit {
+  return verifiedBy(commit, DEPENDABOT_LOGIN) && commit?.committer === GITHUB_COMMITTER;
+}
+
 /**
- * Whether a Dependabot rebase or recreate left the armed update as it was: a
- * PR Dependabot opened, whose armed head, current head, and every current
- * commit are Dependabot's verified work, with both heads' messages recording
- * the same `updated-dependencies`. Anything unread, unverified, or unparseable
- * is `false`, so the fingerprint decides as for any other PR.
+ * Whether a Dependabot rebase or recreate left the armed update as it was.
+ * Dependabot must have made the current head: it opened the PR, the PR is the
+ * one head commit, and Dependabot force-pushed that head (a server-side event
+ * nobody else can write). Both heads must be Dependabot's verified commits,
+ * committed by GitHub, recording the same `updated-dependencies`, and adding
+ * and removing the same lines in the same files once context is dropped.
+ * Anything unread, unproven, or unparseable is `false`, so the fingerprint
+ * decides as for any other PR.
  */
-export function sameDependabotUpdate(
-  autoMerge: AutoMergeFacts,
-  author?: PullRequestAuthor,
-): boolean {
+function sameDependabotUpdate(autoMerge: AutoMergeFacts, author?: PullRequestAuthor): boolean {
+  const { armedCommit, headCommit, headForcePush, headSha } = autoMerge;
   if (author?.login !== DEPENDABOT_LOGIN) return false;
-  const { armedCommit, headCommit } = autoMerge;
-  if (armedCommit === undefined || headCommit === undefined) return false;
-  if (!verifiedBy(armedCommit, DEPENDABOT_LOGIN) || !verifiedBy(headCommit, DEPENDABOT_LOGIN)) {
-    return false;
-  }
+  if (headForcePush?.actor !== DEPENDABOT_LOGIN || headForcePush.sha !== headSha) return false;
   const commits = autoMerge.commits ?? [];
-  if (commits.length === 0 || !commits.every((commit) => verifiedBy(commit, DEPENDABOT_LOGIN))) {
-    return false;
-  }
+  if (commits.length !== 1 || !verifiedBy(commits[0], DEPENDABOT_LOGIN)) return false;
+  if (!dependabotCommit(armedCommit) || !dependabotCommit(headCommit)) return false;
+  const { armedLines, headLines } = autoMerge;
+  if (armedLines === undefined || armedLines !== headLines) return false;
   const armed = updatedDependencies(armedCommit.message);
   return armed !== undefined && armed === updatedDependencies(headCommit.message);
 }
@@ -157,30 +165,8 @@ export function decideAutoMerge(pr: PullRequestFacts): CheckResult {
   }
   if (record.sha === headSha) return { findings: [armedHere] };
 
-  if (sameDependabotUpdate(autoMerge, pr.author)) {
-    return {
-      findings: [
-        finding(
-          'info',
-          `Auto-merge was armed on ${short(record.sha)}; Dependabot rebuilt the PR as ${short(headSha)} with the same dependency updates, so it is re-armed there.`,
-        ),
-      ],
-      autoMergeArm: headSha,
-    };
-  }
-
   const { armedChange, headChange } = autoMerge;
-  if (armedChange === undefined || headChange === undefined) {
-    return {
-      findings: [
-        finding(
-          'block',
-          `Auto-merge was armed on ${short(record.sha)}, and the head has moved to ${short(headSha)}. The change at one of them couldn't be read to compare (too many files, or the read failed). ${REARM}`,
-        ),
-      ],
-    };
-  }
-  if (armedChange === headChange) {
+  if (armedChange !== undefined && armedChange === headChange) {
     return {
       findings: [
         finding(
@@ -189,6 +175,28 @@ export function decideAutoMerge(pr: PullRequestFacts): CheckResult {
         ),
       ],
       autoMergeArm: headSha,
+    };
+  }
+  if (sameDependabotUpdate(autoMerge, pr.author)) {
+    return {
+      findings: [
+        finding(
+          'info',
+          `Auto-merge was armed on ${short(record.sha)}; Dependabot rebuilt the PR as ${short(headSha)} with the same dependency updates and changed lines, so it is re-armed there.`,
+        ),
+      ],
+      autoMergeArm: headSha,
+    };
+  }
+
+  if (armedChange === undefined || headChange === undefined) {
+    return {
+      findings: [
+        finding(
+          'block',
+          `Auto-merge was armed on ${short(record.sha)}, and the head has moved to ${short(headSha)}. The change at one of them couldn't be read to compare (too many files, or the read failed). ${REARM}`,
+        ),
+      ],
     };
   }
   return {
