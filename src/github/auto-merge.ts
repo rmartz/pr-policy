@@ -12,8 +12,15 @@ import { currentRecord, isBotArmed } from '../checks/auto-merge/index.js';
 import { changeFingerprint } from '../checks/auto-merge/fingerprint.js';
 import type { CompareFile } from '../checks/auto-merge/fingerprint.js';
 import { markerBody, parseMarker } from '../checks/auto-merge/marker.js';
+import { DEPENDABOT_LOGIN } from '../checks/dependabot/index.js';
 import { PR_POLICY_CHECK_NAME } from '../contract.js';
-import type { ArmRecord, AutoMergeFacts, CommitAuthorship, PullRequestAuthor } from '../policy.js';
+import type {
+  ArmRecord,
+  AuthoredCommit,
+  AutoMergeFacts,
+  CommitAuthorship,
+  PullRequestAuthor,
+} from '../policy.js';
 import { clientOf } from './client.js';
 import { gatherHeadPushedAt } from './head-push.js';
 import type { PullRequestTarget } from './pull-request.js';
@@ -79,24 +86,70 @@ async function gatherEnabledAt(target: PullRequestTarget): Promise<string | unde
  */
 const PR_COMMIT_LIMIT = 250;
 
+/** A REST commit object (from the PR commits list or a single-commit read), reduced to what is read. */
+interface CommitApi {
+  sha: string;
+  author: { login: string } | null;
+  commit: { message?: string; verification?: { verified: boolean } | null };
+}
+
+/** The PR's commits, or `null` when the list can't be read. */
+async function readCommits(target: PullRequestTarget): Promise<CommitApi[] | null> {
+  return (await clientOf(target).list(commitsEndpoint(target))) as CommitApi[] | null;
+}
+
+function commitsEndpoint(target: PullRequestTarget): string {
+  return `repos/${target.repo}/pulls/${target.pr}/commits`;
+}
+
+function authorship(commit: CommitApi): CommitAuthorship {
+  const out: CommitAuthorship = { verified: commit.commit.verification?.verified === true };
+  if (commit.author !== null) out.login = commit.author.login;
+  return out;
+}
+
 /**
  * Who authored each PR commit, as GitHub resolves and verifies it. A list at
  * the API's cap gets an unattributed entry, so it can never prove the PR holds
  * only the bot's commits.
  */
+function authorships(commits: readonly CommitApi[]): CommitAuthorship[] {
+  const out = commits.map(authorship);
+  return commits.length >= PR_COMMIT_LIMIT ? [...out, { verified: false }] : out;
+}
+
+function authored(commit: CommitApi): AuthoredCommit {
+  return { ...authorship(commit), message: commit.commit.message ?? '' };
+}
+
 async function gatherCommits(target: PullRequestTarget): Promise<CommitAuthorship[]> {
-  const commits = (await list(target, `repos/${target.repo}/pulls/${target.pr}/commits`)) as {
-    author: { login: string } | null;
-    commit: { verification?: { verified: boolean } | null };
-  }[];
-  const authorships = commits.map((commit) => {
-    const authorship: CommitAuthorship = {
-      verified: commit.commit.verification?.verified === true,
-    };
-    if (commit.author !== null) authorship.login = commit.author.login;
-    return authorship;
-  });
-  return commits.length >= PR_COMMIT_LIMIT ? [...authorships, { verified: false }] : authorships;
+  const commits = await readCommits(target);
+  if (commits === null) throw new Error(`could not read ${commitsEndpoint(target)}`);
+  return authorships(commits);
+}
+
+/**
+ * On a Dependabot PR whose head moved past the record: the PR's commits, and
+ * the armed and current head commits with their messages, so a rebase that
+ * kept the same `updated-dependencies` reads as the same change. A failed
+ * read leaves its fact absent, which falls through to the fingerprint.
+ */
+async function gatherDependabotCommits(
+  target: PullRequestTarget,
+  autoMerge: AutoMergeFacts,
+  armedSha: string,
+): Promise<void> {
+  const [commits, armed] = await Promise.all([
+    readCommits(target),
+    clientOf(target).getJson(`repos/${target.repo}/commits/${armedSha}`),
+  ]);
+  if (commits !== null) {
+    autoMerge.commits = authorships(commits);
+    const head = commits.find((commit) => commit.sha === autoMerge.headSha);
+    if (head !== undefined) autoMerge.headCommit = authored(head);
+  }
+  const armedCommit = armed as CommitApi | null;
+  if (armedCommit?.sha === armedSha) autoMerge.armedCommit = authored(armedCommit);
 }
 
 /**
@@ -197,6 +250,9 @@ export async function gatherAutoMerge(
     ]);
     if (armedChange !== undefined) autoMerge.armedChange = armedChange;
     if (headChange !== undefined) autoMerge.headChange = headChange;
+    if (view.user.login === DEPENDABOT_LOGIN) {
+      await gatherDependabotCommits(target, autoMerge, record.sha);
+    }
   }
   return autoMerge;
 }

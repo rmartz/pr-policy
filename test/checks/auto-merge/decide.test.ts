@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decideAutoMerge } from '../../../src/checks/auto-merge/index.js';
-import type { AutoMergeFacts, PullRequestFacts } from '../../../src/policy.js';
+import type { AuthoredCommit, AutoMergeFacts, PullRequestFacts } from '../../../src/policy.js';
+import { dependabotMessage } from './dependabot-message.js';
 
 const ARMED = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
@@ -161,5 +162,114 @@ describe('decideAutoMerge', () => {
     expect(effects(pr({ armed: stale, armedChange: 'same', headChange: 'same' }))).toEqual([
       'block',
     ]);
+  });
+
+  describe('a Dependabot PR rebuilt after a person armed it', () => {
+    const DEPENDABOT = 'dependabot[bot]';
+    const bump = (...deps: [string, string][]) =>
+      dependabotMessage(
+        [
+          'updated-dependencies:',
+          ...deps.flatMap(([name, version]) => [
+            `- dependency-name: ${name}`,
+            `  dependency-version: ${version}`,
+            '  dependency-type: direct:production',
+          ]),
+        ].join('\n'),
+      );
+    const commit = (message: string, login = DEPENDABOT, verified = true): AuthoredCommit => ({
+      login,
+      verified,
+      message,
+    });
+    /** Armed on `armed`, now at `head`, whose fingerprints differ (a lockfile's context moved). */
+    const rebuilt = (
+      armed: AuthoredCommit,
+      head: AuthoredCommit,
+      extra: Partial<AutoMergeFacts> = {},
+    ) => ({
+      ...pr({
+        armed: { sha: ARMED, at: '2026-11-01T11:00:05Z' },
+        armedChange: 'before',
+        headChange: 'after',
+        armedCommit: armed,
+        headCommit: head,
+        commits: [{ login: DEPENDABOT, verified: true }],
+        ...extra,
+      }),
+      author: { login: DEPENDABOT, type: 'Bot' },
+    });
+
+    it('passes and re-arms a mechanical rebase whose context lines moved', () => {
+      const result = decideAutoMerge(
+        rebuilt(commit(bump(['foo', '2.0.0'])), commit(bump(['foo', '2.0.0']))),
+      );
+      expect(result.findings.map((finding) => finding.effect)).toEqual(['info']);
+      expect(result.findings[0]?.message).toContain('same dependency updates');
+      expect(result.autoMergeArm).toBe(HEAD);
+    });
+
+    it('passes a recreate with the same versions, whatever else the message says', () => {
+      const armed = commit(bump(['foo', '2.0.0']));
+      const recreated = commit(bump(['foo', '2.0.0']).replace('Release notes', 'Changelog'));
+      expect(effects(rebuilt(armed, recreated))).toEqual(['info']);
+    });
+
+    it('still passes when the fingerprints match, as for any PR', () => {
+      const same = { armedChange: 'same', headChange: 'same' };
+      expect(
+        effects(rebuilt(commit(bump(['foo', '2.0.0'])), commit(bump(['foo', '3.0.0'])), same)),
+      ).toEqual(['info']);
+    });
+
+    it('blocks when Dependabot moved to a newer version', () => {
+      expect(
+        effects(rebuilt(commit(bump(['foo', '2.0.0'])), commit(bump(['foo', '2.1.0'])))),
+      ).toEqual(['block']);
+    });
+
+    it('blocks a grouped update with one version changed', () => {
+      const armed = commit(bump(['foo', '2.0.0'], ['bar', '1.4.0']));
+      const head = commit(bump(['foo', '2.0.0'], ['bar', '1.5.0']));
+      expect(effects(rebuilt(armed, head))).toEqual(['block']);
+    });
+
+    it('falls through when a commit carrying copied metadata is unverified or not Dependabot’s', () => {
+      const message = bump(['foo', '2.0.0']);
+      const real = commit(message);
+      expect(effects(rebuilt(real, commit(message, DEPENDABOT, false)))).toEqual(['block']);
+      expect(effects(rebuilt(real, commit(message, 'someone')))).toEqual(['block']);
+      expect(effects(rebuilt(commit(message, 'someone'), real))).toEqual(['block']);
+      expect(effects(rebuilt(commit(message, DEPENDABOT, false), real))).toEqual(['block']);
+    });
+
+    it('falls through when another commit on the PR isn’t Dependabot’s verified work', () => {
+      const message = bump(['foo', '2.0.0']);
+      const commits = [
+        { login: 'someone', verified: true },
+        { login: DEPENDABOT, verified: true },
+      ];
+      expect(effects(rebuilt(commit(message), commit(message), { commits }))).toEqual(['block']);
+      expect(effects(rebuilt(commit(message), commit(message), { commits: [] }))).toEqual([
+        'block',
+      ]);
+    });
+
+    it('falls through when a person opened the PR', () => {
+      const message = bump(['foo', '2.0.0']);
+      const facts = { ...rebuilt(commit(message), commit(message)), author: person };
+      expect(effects(facts)).toEqual(['block']);
+    });
+
+    it('falls through when a commit or its metadata could not be read', () => {
+      const message = bump(['foo', '2.0.0']);
+      expect(
+        effects(rebuilt(commit(message), commit(message), { armedCommit: undefined })),
+      ).toEqual(['block']);
+      expect(effects(rebuilt(commit(message), commit(message), { headCommit: undefined }))).toEqual(
+        ['block'],
+      );
+      expect(effects(rebuilt(commit('Bump foo'), commit('Bump foo')))).toEqual(['block']);
+    });
   });
 });

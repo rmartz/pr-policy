@@ -1,7 +1,7 @@
 ---
 type: Library
 title: Auto-merge guard
-description: The auto-merge check — fails pr-policy when native auto-merge would merge a head whose change differs from the head it was armed on, how a clean branch update or rebase is told apart from a new change, the arm-marker comment it records, the bot exemption, how it fails closed, and the caller triggers it needs.
+description: The auto-merge check — fails pr-policy when native auto-merge would merge a head whose change differs from the head it was armed on, how a clean branch update or rebase is told apart from a new change, how a Dependabot rebase or recreate of the same update passes, the arm-marker comment it records, the bot exemption, how it fails closed, and the caller triggers it needs.
 resource: src/checks/auto-merge/index.ts
 tags: [pr-policy, auto-merge, merge-gate]
 ---
@@ -24,6 +24,7 @@ green; anything else turns `pr-policy` red.
 | A bot's PR, armed by a bot, holding only that bot's verified commits             | `info`   | passes this gate |
 | Armed on the current head                                                        | `info`   | passes this gate |
 | Head moved, same change (branch update from base, rebase): **re-armed** there    | `info`   | passes this gate |
+| Dependabot rebuilt it with the same `updated-dependencies`: **re-armed** there   | `info`   | passes this gate |
 | Head moved, different change (a new commit, a review fix, a conflict resolution) | `block`  | red              |
 | Armed head unknown (no record, no enable event, a change that can't be read)     | `block`  | red              |
 
@@ -148,6 +149,46 @@ The compare API lists at most 300 files, so a change that large can't be
 fingerprinted, and a failed compare read leaves the fingerprint absent. Both
 block. On a fork PR, the armed SHA may stop resolving in the base repo once it
 is force-pushed away; that compare fails, and the PR blocks until re-armed.
+
+## A Dependabot rebuild of the same update
+
+An agent arms a major Dependabot bump itself, after approving it, with
+`gh pr merge --auto --match-head-commit <sha>`. GitHub keeps auto-merge enabled
+when Dependabot force-pushes, so when two approved bumps conflict and Dependabot
+rebases one, the rebuilt lockfile's context lines move and the fingerprint
+differs, though the versions didn't change. So on a Dependabot PR, the check
+also compares the update each head records
+(`src/checks/auto-merge/dependabot-update.ts`): the `updated-dependencies`
+block Dependabot appends to its commit message, between a `---` line and a
+`...` line.
+
+It counts as the same change, and re-arms at the new head, when all of these
+hold:
+
+- Dependabot (`dependabot[bot]`) opened the PR.
+- The armed head, the current head, and every commit on the PR have
+  Dependabot as their GitHub author, with a signature GitHub verified (the
+  same test as [the bot exemption](#a-bots-own-pr-armed-by-a-bot-is-exempt)).
+  Anyone can type the block into their own commit message; only Dependabot's
+  verified commits are read.
+- Both messages hold a readable block, and both list the same dependencies:
+  each one's `dependency-name`, `dependency-version`, and, where present,
+  `directory` and `dependency-type`. A grouped update lists several; order
+  doesn't matter. Versions are compared as written.
+
+`update-type` and `dependency-group` are ignored: a base that moved the
+starting version can change the update type without changing where the
+dependency lands. The rest of the message (release notes, the subject's "from"
+version) is ignored too. The last block in the message is read, since
+Dependabot appends its own after any release notes it quotes.
+
+Anything else falls through to the fingerprint as on any PR: a different
+version or dependency set (Dependabot moved to a newer release, or one entry of
+a grouped update changed), an unverified or non-Dependabot commit, an older
+message without `dependency-version`, a missing `...` terminator, or a commit
+that couldn't be read. That normally blocks, which sends the PR back for
+re-review. These reads happen only on a Dependabot PR whose head has moved past
+the record, and a failed one leaves its fact absent rather than throwing.
 
 ## A bot's own PR, armed by a bot, is exempt
 

@@ -81,6 +81,11 @@ export interface CommitAuthorship {
   verified: boolean;
 }
 
+/** A commit's authorship plus its message. */
+export interface AuthoredCommit extends CommitAuthorship {
+  message: string;
+}
+
 /**
  * The PR's native auto-merge request, present only while auto-merge is
  * enabled, plus what the `auto-merge` check needs to tell whether the change
@@ -91,8 +96,9 @@ export interface AutoMergeFacts {
   enabledBy: PullRequestAuthor;
   /**
    * Who authored each of the PR's commits, and whether GitHub verified its
-   * signature. Gathered only when a bot enabled auto-merge, to tell whether
-   * the PR holds only that bot's work.
+   * signature. Gathered when a bot enabled auto-merge, or when a Dependabot
+   * PR's head moved past its arm record, to tell whether the PR holds only
+   * that bot's work.
    */
   commits?: readonly CommitAuthorship[];
   /**
@@ -117,6 +123,14 @@ export interface AutoMergeFacts {
    */
   armedChange?: string;
   headChange?: string;
+  /**
+   * The commit at `armed.sha` and at `headSha`, with their messages. Gathered
+   * only on a Dependabot PR whose head moved past the record, so a rebase or
+   * recreate that keeps the same `updated-dependencies` counts as the same
+   * change. Absent when it couldn't be read.
+   */
+  armedCommit?: AuthoredCommit;
+  headCommit?: AuthoredCommit;
 }
 
 /**
