@@ -24,6 +24,13 @@ describe('updatedDependencies', () => {
     );
   });
 
+  it('reads a message with CRLF line endings', () => {
+    const message = dependabotMessage(foo('2.0.0'));
+    expect(updatedDependencies(message.replaceAll('\n', '\r\n'))).toBe(
+      updatedDependencies(message),
+    );
+  });
+
   it('keeps a version as written, so 5.0 and 5.00 differ', () => {
     expect(updatedDependencies(dependabotMessage(foo('5.0')))).not.toBe(
       updatedDependencies(dependabotMessage(foo('5.00'))),
@@ -49,6 +56,10 @@ describe('updatedDependencies', () => {
 
   it.each([
     ['no block', 'Bump foo from 1.0.0 to 2.0.0'],
+    [
+      'trailing space on the `---` line',
+      dependabotMessage(foo('2.0.0')).replace('\n---\n', '\n--- \n'),
+    ],
     ['no terminator', `Bump foo\n\n---\n${foo('2.0.0')}\n`],
     [
       'no version (an older message)',
