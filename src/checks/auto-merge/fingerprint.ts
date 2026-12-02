@@ -42,12 +42,24 @@ function hunkLines(patch: string): string[] {
   return patch.split('\n').map((line) => (line.startsWith('@@') ? '@@' : line));
 }
 
+/** Only the added and removed lines (and `\ No newline` markers), in order. */
+function changedLines(patch: string): string[] {
+  return patch.split('\n').filter((line) => /^[-+\\]/.test(line));
+}
+
 /**
  * The fingerprint of a merge-base comparison's files, or `undefined` when the
- * list may be truncated.
+ * list may be truncated. With `context: false`, context lines and hunk
+ * boundaries are dropped too, so only what each file adds and removes counts:
+ * looser, and used only where the commit's author is otherwise proven (the
+ * Dependabot rebuild rule).
  */
-export function changeFingerprint(files: readonly CompareFile[]): string | undefined {
+export function changeFingerprint(
+  files: readonly CompareFile[],
+  options: { context?: boolean } = {},
+): string | undefined {
   if (files.length >= COMPARE_FILE_LIMIT) return undefined;
+  const lines = options.context === false ? changedLines : hunkLines;
   const hash = createHash('sha256');
   const sorted = [...files].sort((a, b) =>
     a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0,
@@ -58,7 +70,7 @@ export function changeFingerprint(files: readonly CompareFile[]): string | undef
       hash.update(`blob ${file.sha ?? ''}\n`);
       continue;
     }
-    for (const line of hunkLines(file.patch)) hash.update(`${line}\n`);
+    for (const line of lines(file.patch)) hash.update(`${line}\n`);
   }
   return hash.digest('hex');
 }
