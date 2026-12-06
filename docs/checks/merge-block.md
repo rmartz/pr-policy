@@ -19,10 +19,10 @@ while the PR carries any of these labels:
 | `escalation needed` | An agent's verdict that a person must decide it. |
 
 Because `pr-policy` is a required check, the label stops every merge path: a
-person pressing merge, native auto-merge, and bot-automerge.
-`escalation needed` matters most for the last two: an agent may arm auto-merge,
-and bot-automerge re-arms a Dependabot patch or minor on every rebuild, so
-without the hold an escalated PR could merge with no person looking. See
+person pressing merge, native auto-merge, and bot-automerge. `escalation needed`
+matters most for the two automated paths: an agent may arm auto-merge, and
+bot-automerge re-arms a Dependabot patch or minor on every rebuild, so without
+the hold an escalated PR could merge with no person looking. See
 [decisions](../decisions.md#escalation-needed-holds-the-merge).
 
 Matching ignores case and treats `-`, `_`, and spaces alike, so `Do Not Merge`,
@@ -39,9 +39,10 @@ the PR straight away.
 
 ## A hold, not a block
 
-The label records a person's decision to stop the merge. The author can't clear
-it by changing the PR's content, only a person removing the label can. That is
-the definition of a [hold](../check-run-contract.md#pr-policy-the-check-run).
+The label records a decision a person owns: a person's veto, or an agent's
+verdict that a person must decide. The author can't clear it by changing the
+PR's content, only a person removing the label can. That is the definition of a
+[hold](../check-run-contract.md#pr-policy-the-check-run).
 
 ## Any actor's label counts
 
