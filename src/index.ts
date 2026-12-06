@@ -96,8 +96,10 @@ export {
 } from './github/pull-request.js';
 export type {
   ArmRecord,
+  AuthoredCommit,
   AutoMergeFacts,
   CheckResult,
+  CommitAuthorship,
   FileChange,
   Finding,
   PolicyCheck,

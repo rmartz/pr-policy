@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decideAutoMerge } from '../../../src/checks/auto-merge/index.js';
-import type { AutoMergeFacts, PullRequestFacts } from '../../../src/policy.js';
+import type { AuthoredCommit, AutoMergeFacts, PullRequestFacts } from '../../../src/policy.js';
 
 const ARMED = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
@@ -161,5 +161,99 @@ describe('decideAutoMerge', () => {
     expect(effects(pr({ armed: stale, armedChange: 'same', headChange: 'same' }))).toEqual([
       'block',
     ]);
+  });
+
+  describe('a Dependabot PR rebuilt after a person armed it', () => {
+    const DEPENDABOT = 'dependabot[bot]';
+    const commit = (
+      login = DEPENDABOT,
+      verified = true,
+      committer = 'web-flow',
+    ): AuthoredCommit => ({
+      login,
+      verified,
+      committer,
+    });
+    /**
+     * Armed on `armed`, now at `head`, which Dependabot force-pushed: the
+     * fingerprints differ (context moved, a lockfile re-resolved), the lines
+     * outside lockfiles don't.
+     */
+    const rebuilt = (extra: Partial<AutoMergeFacts> = {}) => ({
+      ...pr({
+        armed: { sha: ARMED, at: '2026-11-01T11:00:05Z' },
+        armedChange: 'before',
+        headChange: 'after',
+        armedLines: 'lines',
+        headLines: 'lines',
+        armedCommit: commit(),
+        headCommit: commit(),
+        headForcePush: { actor: DEPENDABOT, sha: HEAD },
+        commits: [{ login: DEPENDABOT, verified: true }],
+        ...extra,
+      }),
+      author: { login: DEPENDABOT, type: 'Bot' },
+    });
+
+    it('passes and re-arms a rebase that only moved context or re-resolved a lockfile', () => {
+      const result = decideAutoMerge(rebuilt());
+      expect(result.findings.map((finding) => finding.effect)).toEqual(['info']);
+      expect(result.findings[0]?.message).toContain('same changed lines outside lockfiles');
+      expect(result.autoMergeArm).toBe(HEAD);
+    });
+
+    it('reports a clean update when the fingerprints match too', () => {
+      const result = decideAutoMerge(rebuilt({ armedChange: 'same', headChange: 'same' }));
+      expect(result.findings[0]?.message).toContain('clean branch update');
+    });
+
+    it('blocks when a version line outside the lockfiles moved', () => {
+      expect(effects(rebuilt({ headLines: 'newer version' }))).toEqual(['block']);
+    });
+
+    it('blocks when the lines outside lockfiles could not be read, or there are none', () => {
+      expect(effects(rebuilt({ armedLines: undefined, headLines: undefined }))).toEqual(['block']);
+      expect(effects(rebuilt({ headLines: undefined }))).toEqual(['block']);
+    });
+
+    it('falls through when a head isn’t Dependabot’s verified commit', () => {
+      for (const bad of [commit(DEPENDABOT, false), commit('someone')]) {
+        expect(effects(rebuilt({ headCommit: bad }))).toEqual(['block']);
+        expect(effects(rebuilt({ armedCommit: bad }))).toEqual(['block']);
+      }
+      expect(effects(rebuilt({ armedCommit: undefined }))).toEqual(['block']);
+      expect(effects(rebuilt({ headCommit: undefined }))).toEqual(['block']);
+    });
+
+    it('falls through when a person signed a commit naming Dependabot as its author', () => {
+      // GitHub verifies the committer's signature, not the author: a write
+      // user can sign a commit with Dependabot's author email.
+      const spoof = commit(DEPENDABOT, true, 'someone');
+      expect(effects(rebuilt({ headCommit: spoof }))).toEqual(['block']);
+      expect(effects(rebuilt({ armedCommit: spoof }))).toEqual(['block']);
+      expect(effects(rebuilt({ headCommit: { login: DEPENDABOT, verified: true } }))).toEqual([
+        'block',
+      ]);
+    });
+
+    it('falls through unless Dependabot force-pushed the current head', () => {
+      expect(effects(rebuilt({ headForcePush: { actor: 'someone', sha: HEAD } }))).toEqual([
+        'block',
+      ]);
+      expect(effects(rebuilt({ headForcePush: { actor: DEPENDABOT, sha: ARMED } }))).toEqual([
+        'block',
+      ]);
+      expect(effects(rebuilt({ headForcePush: undefined }))).toEqual(['block']);
+    });
+
+    it('falls through unless the PR is the one Dependabot commit', () => {
+      const dependabotOnly = { login: DEPENDABOT, verified: true };
+      expect(effects(rebuilt({ commits: [dependabotOnly, dependabotOnly] }))).toEqual(['block']);
+      expect(effects(rebuilt({ commits: [] }))).toEqual(['block']);
+    });
+
+    it('falls through when a person opened the PR', () => {
+      expect(effects({ ...rebuilt(), author: person })).toEqual(['block']);
+    });
   });
 });

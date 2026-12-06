@@ -9,7 +9,7 @@ vi.mock('../../src/lib/github.js', async () => {
 
 const { applyAutoMergeArm, gatherAutoMerge } = await import('../../src/github/auto-merge.js');
 const { changeFingerprint } = await import('../../src/checks/auto-merge/fingerprint.js');
-const { isBotArmed } = await import('../../src/checks/auto-merge/index.js');
+const { decideAutoMerge, isBotArmed } = await import('../../src/checks/auto-merge/index.js');
 const { markerBody } = await import('../../src/checks/auto-merge/marker.js');
 
 const ARMED = 'a'.repeat(40);
@@ -56,9 +56,13 @@ function postedBy(sha: string, login = SELF) {
   ]);
 }
 
-const commit = (login: string | null, verified = true) => ({
+const commit = (login: string | null, verified = true, sha = HEAD) => ({
+  sha,
   author: login === null ? null : { login },
-  commit: { verification: { verified } },
+  committer: { login: 'web-flow' },
+  // Dependabot leaves this block stale when a force-push moves the versions,
+  // so the check never reads the message.
+  commit: { message: 'Bump foo\n\n---\nupdated-dependencies: []\n...', verification: { verified } },
 });
 const enabled = (at: string, event = 'auto_squash_enabled') => ({ event, created_at: at });
 const files = (line: string) => ({
@@ -201,6 +205,151 @@ describe.each(await transports())('gatherAutoMerge over %s', (_name, makeClient)
     const facts = await gatherAutoMerge(target(), view());
     expect(facts?.armedChange).toBeUndefined();
     expect(facts?.headChange).toBeDefined();
+  });
+
+  describe('on a Dependabot PR a person armed, once the head has moved', () => {
+    const forcePushed = (actor: string, sha: string, at = '2026-11-01T12:00:00Z') => ({
+      event: 'head_ref_force_pushed',
+      created_at: at,
+      actor: { login: actor },
+      commit_id: sha,
+    });
+    /** A Dependabot head setting foo to `version`, its lockfile resolving bar to `resolved`. */
+    const bumpAt = (sha: string, version: string, resolved: string, context: string) =>
+      github.responses.set(`repos/o/r/compare/${BASE}...${sha}`, {
+        files: [
+          {
+            filename: 'package.json',
+            status: 'modified',
+            sha: `pkg-${sha}`,
+            patch: `@@ -3,2 +3,2 @@\n ${context}\n-  "foo": "^1.0.0",\n+  "foo": "^${version}",`,
+          },
+          {
+            filename: 'pnpm-lock.yaml',
+            status: 'modified',
+            sha: `lock-${sha}`,
+            patch: `@@ -9 +9 @@\n ${context}\n+  foo@${version}\n+  bar@${resolved}`,
+          },
+        ],
+      });
+    /** Armed at foo 2.0.0; Dependabot force-pushed a head at `version`, re-resolving bar. */
+    const moved = (version = '2.0.0') => {
+      github.responses.set(EVENTS, [
+        enabled('2026-11-01T11:00:00Z'),
+        forcePushed('someone', ARMED, '2026-11-01T10:00:00Z'),
+        forcePushed('dependabot[bot]', HEAD),
+      ]);
+      github.responses.set(COMMENTS, [comment(1, markerBody(ARMED), '2026-11-01T11:00:05Z')]);
+      postedBy(ARMED);
+      bumpAt(ARMED, '2.0.0', '7.6.0', '"name": "app",');
+      bumpAt(HEAD, version, '7.6.1', '"private": true,');
+    };
+    const ARMED_COMMIT = `repos/o/r/commits/${ARMED}`;
+    const commitsRead = () => {
+      github.responses.set(COMMITS, [commit('dependabot[bot]', true, HEAD)]);
+      github.responses.set(ARMED_COMMIT, commit('dependabot[bot]', true, ARMED));
+    };
+    const pr = (facts: Awaited<ReturnType<typeof gatherAutoMerge>>) => ({
+      title: 'chore(deps): bump foo',
+      labels: [],
+      changedFiles: [],
+      workflowChanges: [],
+      manifestChanges: [],
+      signOffs: [],
+      author: dependabot,
+      ...(facts === undefined ? {} : { autoMerge: facts }),
+    });
+
+    it('re-arms a same-version rebase that re-resolved the lockfile', async () => {
+      moved();
+      commitsRead();
+      const facts = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(facts?.armedChange).not.toBe(facts?.headChange);
+      expect(facts?.armedLines).toBe(facts?.headLines);
+      expect(facts?.headForcePush).toEqual({ actor: 'dependabot[bot]', sha: HEAD });
+      expect(facts?.armedCommit).toEqual({
+        login: 'dependabot[bot]',
+        verified: true,
+        committer: 'web-flow',
+      });
+      expect(facts?.headCommit?.committer).toBe('web-flow');
+      expect(facts?.commits).toEqual([{ login: 'dependabot[bot]', verified: true }]);
+      expect(decideAutoMerge(pr(facts)).autoMergeArm).toBe(HEAD);
+    });
+
+    it('blocks a force-push to a newer version, though the commit message is unchanged', async () => {
+      // rmartz/personal-budget#623: the updated-dependencies block stayed the
+      // same while package.json moved to a newer release.
+      moved('2.0.1');
+      commitsRead();
+      const facts = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(decideAutoMerge(pr(facts)).findings.map((finding) => finding.effect)).toEqual([
+        'block',
+      ]);
+    });
+
+    it('leaves the commits absent when they cannot be read, so the fingerprint decides', async () => {
+      moved();
+      const facts = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(facts?.armedCommit).toBeUndefined();
+      expect(facts?.headCommit).toBeUndefined();
+      expect(facts?.commits).toBeUndefined();
+    });
+
+    it('reads each commit on its own, so one failing leaves only its fact absent', async () => {
+      moved();
+      commitsRead();
+      github.responses.delete(ARMED_COMMIT);
+      const noArmed = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(noArmed?.armedCommit).toBeUndefined();
+      expect(noArmed?.headCommit).toBeDefined();
+      commitsRead();
+      github.responses.delete(COMMITS);
+      const noHead = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(noHead?.headCommit).toBeUndefined();
+      expect(noHead?.armedCommit).toBeDefined();
+    });
+
+    it('leaves the commits absent when a read throws on a non-JSON body', async () => {
+      moved();
+      github.responses.set(COMMITS, 'not json');
+      github.responses.set(ARMED_COMMIT, 'not json');
+      const facts = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(facts?.headCommit).toBeUndefined();
+      expect(facts?.armedCommit).toBeUndefined();
+    });
+
+    it('leaves a commit absent when the response names another SHA', async () => {
+      moved();
+      github.responses.set(COMMITS, [commit('dependabot[bot]', true, ARMED)]);
+      github.responses.set(ARMED_COMMIT, commit('dependabot[bot]', true, HEAD));
+      const facts = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(facts?.headCommit).toBeUndefined();
+      expect(facts?.armedCommit).toBeUndefined();
+    });
+
+    it('blocks a head a person force-pushed, even with the same lines', async () => {
+      moved();
+      commitsRead();
+      github.responses.set(EVENTS, [
+        enabled('2026-11-01T11:00:00Z'),
+        forcePushed('dependabot[bot]', ARMED, '2026-11-01T10:00:00Z'),
+        forcePushed('someone', HEAD),
+      ]);
+      const facts = await gatherAutoMerge(target(), view(person, dependabot));
+      expect(facts?.headForcePush).toEqual({ actor: 'someone', sha: HEAD });
+      expect(decideAutoMerge(pr(facts)).findings.map((finding) => finding.effect)).toEqual([
+        'block',
+      ]);
+    });
+
+    it('reads no commits on a person’s PR', async () => {
+      moved();
+      const facts = await gatherAutoMerge(target(), view());
+      expect(facts?.armedCommit).toBeUndefined();
+      expect(github.reads).not.toContain(COMMITS);
+      expect(github.reads).not.toContain(ARMED_COMMIT);
+    });
   });
 
   it('reads the head push time only from its own check suite, not an older force push', async () => {

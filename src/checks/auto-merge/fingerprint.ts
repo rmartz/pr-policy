@@ -17,6 +17,7 @@
  * does.
  */
 import { createHash } from 'node:crypto';
+import { isLockfile } from './lockfiles.js';
 
 /** One entry of the compare API's `files`, reduced to what is read. */
 export interface CompareFile {
@@ -42,11 +43,15 @@ function hunkLines(patch: string): string[] {
   return patch.split('\n').map((line) => (line.startsWith('@@') ? '@@' : line));
 }
 
-/**
- * The fingerprint of a merge-base comparison's files, or `undefined` when the
- * list may be truncated.
- */
-export function changeFingerprint(files: readonly CompareFile[]): string | undefined {
+/** Only the added and removed lines (and `\ No newline` markers), in order. */
+function changedLines(patch: string): string[] {
+  return patch.split('\n').filter((line) => /^[-+\\]/.test(line));
+}
+
+function fingerprint(
+  files: readonly CompareFile[],
+  lines: (patch: string) => string[],
+): string | undefined {
   if (files.length >= COMPARE_FILE_LIMIT) return undefined;
   const hash = createHash('sha256');
   const sorted = [...files].sort((a, b) =>
@@ -58,7 +63,33 @@ export function changeFingerprint(files: readonly CompareFile[]): string | undef
       hash.update(`blob ${file.sha ?? ''}\n`);
       continue;
     }
-    for (const line of hunkLines(file.patch)) hash.update(`${line}\n`);
+    for (const line of lines(file.patch)) hash.update(`${line}\n`);
   }
   return hash.digest('hex');
+}
+
+/**
+ * The fingerprint of a merge-base comparison's files, or `undefined` when the
+ * list may be truncated.
+ */
+export function changeFingerprint(files: readonly CompareFile[]): string | undefined {
+  return fingerprint(files, hunkLines);
+}
+
+/**
+ * A looser fingerprint for the Dependabot rebuild rule, used only once
+ * Dependabot is proven to have made both heads: every file except a lockfile
+ * (`isLockfile`), with context lines and hunk boundaries dropped, so only what
+ * each file adds and removes counts. A rebase that re-resolves a lockfile, or
+ * moves a manifest's context, keeps it; a changed version line doesn't.
+ * `undefined` when the list may be truncated or holds only lockfiles.
+ */
+export function nonLockfileFingerprint(files: readonly CompareFile[]): string | undefined {
+  if (files.length >= COMPARE_FILE_LIMIT) return undefined;
+  const kept = files.filter(
+    (file) =>
+      !isLockfile(file.filename) ||
+      (file.previous_filename != null && !isLockfile(file.previous_filename)),
+  );
+  return kept.length === 0 ? undefined : fingerprint(kept, changedLines);
 }

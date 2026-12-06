@@ -1,20 +1,23 @@
 /**
  * The GitHub side of the `auto-merge` check: gather the auto-merge request,
  * when it was enabled, pr-policy's arm record, and (when the head has moved
- * since that record) the normalized change at both heads; then write the arm
+ * since that record) the normalized change at both heads, plus, on a
+ * Dependabot PR, both head commits (src/github/commits.ts); then write the arm
  * marker a check asked for.
  *
  * Everything is read through the API, so no PR code is checked out. Every read
- * the decision depends on throws on failure, except the two compare reads,
- * whose failure leaves the fingerprint absent so the check blocks with a reason.
+ * the decision depends on throws on failure, except the compare reads and the
+ * Dependabot commit reads, whose failure leaves the fact absent: the check then
+ * blocks with a reason, or falls through to the fingerprint.
  */
 import { currentRecord, isBotArmed } from '../checks/auto-merge/index.js';
-import { changeFingerprint } from '../checks/auto-merge/fingerprint.js';
+import { changeFingerprint, nonLockfileFingerprint } from '../checks/auto-merge/fingerprint.js';
 import type { CompareFile } from '../checks/auto-merge/fingerprint.js';
 import { markerBody, parseMarker } from '../checks/auto-merge/marker.js';
 import { PR_POLICY_CHECK_NAME } from '../contract.js';
-import type { ArmRecord, AutoMergeFacts, CommitAuthorship, PullRequestAuthor } from '../policy.js';
+import type { ArmRecord, AutoMergeFacts, PullRequestAuthor } from '../policy.js';
 import { clientOf } from './client.js';
+import { gatherCommits, gatherDependabotRebuild, type IssueEvent } from './commits.js';
 import { gatherHeadPushedAt } from './head-push.js';
 import type { PullRequestTarget } from './pull-request.js';
 
@@ -59,11 +62,7 @@ async function list(target: PullRequestTarget, endpoint: string): Promise<unknow
 }
 
 /** When auto-merge was last enabled, from the PR's issue events. */
-async function gatherEnabledAt(target: PullRequestTarget): Promise<string | undefined> {
-  const events = (await list(target, `repos/${target.repo}/issues/${target.pr}/events`)) as {
-    event: string;
-    created_at: string;
-  }[];
+function enabledAtOf(events: readonly IssueEvent[]): string | undefined {
   const enabled: readonly string[] = AUTO_MERGE_ENABLED_EVENTS;
   const times = events
     .filter((event) => enabled.includes(event.event))
@@ -71,32 +70,6 @@ async function gatherEnabledAt(target: PullRequestTarget): Promise<string | unde
     .filter((at) => !Number.isNaN(Date.parse(at)));
   if (times.length === 0) return undefined;
   return times.reduce((latest, at) => (Date.parse(at) > Date.parse(latest) ? at : latest));
-}
-
-/**
- * The PR commits list returns at most this many. A list that long may hide a
- * later commit, so the bot exemption can't rest on it.
- */
-const PR_COMMIT_LIMIT = 250;
-
-/**
- * Who authored each PR commit, as GitHub resolves and verifies it. A list at
- * the API's cap gets an unattributed entry, so it can never prove the PR holds
- * only the bot's commits.
- */
-async function gatherCommits(target: PullRequestTarget): Promise<CommitAuthorship[]> {
-  const commits = (await list(target, `repos/${target.repo}/pulls/${target.pr}/commits`)) as {
-    author: { login: string } | null;
-    commit: { verification?: { verified: boolean } | null };
-  }[];
-  const authorships = commits.map((commit) => {
-    const authorship: CommitAuthorship = {
-      verified: commit.commit.verification?.verified === true,
-    };
-    if (commit.author !== null) authorship.login = commit.author.login;
-    return authorship;
-  });
-  return commits.length >= PR_COMMIT_LIMIT ? [...authorships, { verified: false }] : authorships;
 }
 
 /**
@@ -152,15 +125,23 @@ async function gatherArmRecord(
   return undefined;
 }
 
-/** The fingerprint of `sha`'s net change from its merge base with the base tip. */
+/**
+ * The fingerprints of `sha`'s net change from its merge base with the base
+ * tip: with context, and over only the added and removed lines outside
+ * lockfiles.
+ */
 async function gatherChange(
   target: PullRequestTarget,
   baseSha: string,
   sha: string,
-): Promise<string | undefined> {
+): Promise<{ change?: string; lines?: string }> {
   const out = await clientOf(target).getJson(`repos/${target.repo}/compare/${baseSha}...${sha}`);
   const files = (out as { files?: CompareFile[] } | null)?.files;
-  return files === undefined ? undefined : changeFingerprint(files);
+  if (files === undefined) return {};
+  return {
+    change: changeFingerprint(files),
+    lines: nonLockfileFingerprint(files),
+  };
 }
 
 /**
@@ -179,7 +160,11 @@ export async function gatherAutoMerge(
     if (isBotArmed(autoMerge, view.user)) return autoMerge;
   }
 
-  const enabledAt = await gatherEnabledAt(target);
+  const events = (await list(
+    target,
+    `repos/${target.repo}/issues/${target.pr}/events`,
+  )) as IssueEvent[];
+  const enabledAt = enabledAtOf(events);
   if (enabledAt === undefined) return autoMerge;
   autoMerge.enabledAt = enabledAt;
   const armed = await gatherArmRecord(target, enabledAt);
@@ -191,12 +176,15 @@ export async function gatherAutoMerge(
 
   const record = currentRecord(autoMerge);
   if (record !== undefined && record.sha !== autoMerge.headSha) {
-    const [armedChange, headChange] = await Promise.all([
+    const [armed, head] = await Promise.all([
       gatherChange(target, view.base.sha, record.sha),
       gatherChange(target, view.base.sha, autoMerge.headSha),
+      gatherDependabotRebuild(target, autoMerge, record.sha, events, view.user.login),
     ]);
-    if (armedChange !== undefined) autoMerge.armedChange = armedChange;
-    if (headChange !== undefined) autoMerge.headChange = headChange;
+    if (armed.change !== undefined) autoMerge.armedChange = armed.change;
+    if (head.change !== undefined) autoMerge.headChange = head.change;
+    if (armed.lines !== undefined) autoMerge.armedLines = armed.lines;
+    if (head.lines !== undefined) autoMerge.headLines = head.lines;
   }
   return autoMerge;
 }

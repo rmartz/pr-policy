@@ -81,6 +81,12 @@ export interface CommitAuthorship {
   verified: boolean;
 }
 
+/** A commit's authorship plus its GitHub-resolved committer. */
+export interface AuthoredCommit extends CommitAuthorship {
+  /** The committer's GitHub login (`web-flow` for a commit GitHub signed). */
+  committer?: string;
+}
+
 /**
  * The PR's native auto-merge request, present only while auto-merge is
  * enabled, plus what the `auto-merge` check needs to tell whether the change
@@ -91,8 +97,9 @@ export interface AutoMergeFacts {
   enabledBy: PullRequestAuthor;
   /**
    * Who authored each of the PR's commits, and whether GitHub verified its
-   * signature. Gathered only when a bot enabled auto-merge, to tell whether
-   * the PR holds only that bot's work.
+   * signature. Gathered when a bot enabled auto-merge, or when a Dependabot
+   * PR's head moved past its arm record, to tell whether the PR holds only
+   * that bot's work.
    */
   commits?: readonly CommitAuthorship[];
   /**
@@ -117,6 +124,24 @@ export interface AutoMergeFacts {
    */
   armedChange?: string;
   headChange?: string;
+  /**
+   * Like `armedChange` and `headChange`, but over only the lines each file
+   * adds and removes, with context dropped and lockfiles left out
+   * (`nonLockfileFingerprint`). Absent when it couldn't be read, or the
+   * change is only lockfiles.
+   */
+  armedLines?: string;
+  headLines?: string;
+  /**
+   * Who authored and committed the commit at `armed.sha` and at `headSha`,
+   * and who force-pushed the current head (the PR's latest
+   * `head_ref_force_pushed` event). Gathered only on a Dependabot PR whose
+   * head moved past the record, to prove Dependabot made both heads. Absent
+   * when it couldn't be read.
+   */
+  armedCommit?: AuthoredCommit;
+  headCommit?: AuthoredCommit;
+  headForcePush?: { actor: string; sha: string };
 }
 
 /**
