@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Design decisions
-description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
+description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
 tags: [pr-policy, design, decisions]
 ---
 
@@ -275,13 +275,10 @@ needed, were removed, and the checks' own classification is the only path.
 The opposite direction, rmartz/pr-policy#85, would have removed the fallback
 and made the status mandatory. It was closed in favour of this.
 
-Two things went with it:
-
-- **The `uat-label` check.** It held a PR with no UAT label, which only worked
-  while the retired PR automation kept exactly one on every PR. Nothing does
-  now, and the `uat` gate already holds a PR that needs a sign-off and lacks one.
-- **`escalation needed` as a blocking label.** The retired PR automation was its
-  only writer.
+The `uat-label` check went with it. It held a PR with no UAT label, which only
+worked while the retired PR automation kept exactly one on every PR. Nothing
+does now, and the `uat` gate already holds a PR that needs a sign-off and lacks
+one.
 
 `CI approval needed` is unchanged: this package always wrote it while no status
 was present, and now always does.
@@ -347,15 +344,29 @@ lookup (a non-collaborator's 404) is `none`, so the gate fails closed.
 
 ### A blocking label holds, from anyone
 
-`do not merge`, `dnm`, and `blocked` are enforced here because `pr-policy` is
-the one required check every merge path waits on, so neither a person nor
-auto-merge can merge past them. The label is a fact about the PR's current state, so it fits "content,
-not history".
+`do not merge`, `dnm`, `blocked`, and `escalation needed` are enforced here
+because `pr-policy` is the one required check every merge path waits on, so
+neither a person nor auto-merge can merge past them. The label is a fact about
+the PR's current state, so it fits "content, not history".
 
-It is a `hold`, not a `block`: a person put the label on, and only a person
-taking it off clears it. It is not read through `signOffState`, because it only
-adds a gate. Honoring an untrusted actor's label fails safe. See
+It is a `hold`, not a `block`: the label records a decision a person owns, and
+only a person taking it off clears it. It is not read through `signOffState`,
+because it only adds a gate. Honoring an untrusted actor's label fails safe. See
 [checks/merge-block.md](checks/merge-block.md).
+
+### `escalation needed` holds the merge
+
+pr-policy v3 (rmartz/pr-policy#131) dropped `escalation needed` from the
+blocking labels on the premise that the retired PR automation was its only
+writer. That was wrong: the `/review` skill still applies it through its
+`escalation-needed` verdict, and the Dependabot sweep treats a PR carrying it as
+parked for a person.
+
+It is a blocking label again because the merge paths changed. Agents now arm
+GitHub auto-merge, and bot-automerge re-arms a Dependabot patch or minor on
+every rebuild. A label that no required check reads stops neither, so an
+escalated PR could merge with no person looking. Holding on it in `pr-policy`
+makes the escalation stick until a person removes the label.
 
 ### Dependabot PRs are checked against their own description
 

@@ -31,9 +31,28 @@ describe('decideMergeBlock', () => {
   });
 
   it('matches regardless of case and separators', () => {
-    for (const label of ['Do Not Merge', 'do-not-merge', 'DO_NOT_MERGE', 'DNM']) {
+    for (const label of [
+      'Do Not Merge',
+      'do-not-merge',
+      'DO_NOT_MERGE',
+      'DNM',
+      'Escalation-Needed',
+      'escalation_needed',
+      'ESCALATION NEEDED',
+    ]) {
       expect(effects([label])).toEqual(['hold']);
     }
+  });
+
+  it('holds an escalated PR so auto-merge cannot merge it with no person', () => {
+    const { findings } = decideMergeBlock(pr(['escalation needed', 'dependencies']));
+    expect(findings).toEqual([
+      {
+        check: 'merge-block',
+        message: 'Held by `escalation needed`. The PR can merge once the label is removed.',
+        effect: 'hold',
+      },
+    ]);
   });
 
   it('names every blocking label in one finding, as spelled on the PR', () => {

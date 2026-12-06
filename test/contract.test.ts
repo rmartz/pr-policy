@@ -8,6 +8,7 @@ import {
   DNM_LABEL,
   DO_NOT_MERGE_LABEL,
   EPIC_LABEL,
+  ESCALATION_NEEDED_LABEL,
   NO_UAT_NEEDED_LABEL,
   CONTAINED_BREAK_LABEL,
   PR_POLICY_CHECK_NAME,
@@ -49,7 +50,8 @@ describe('external contract names', () => {
     expect(DO_NOT_MERGE_LABEL).toBe('do not merge');
     expect(DNM_LABEL).toBe('dnm');
     expect(BLOCKED_LABEL).toBe('blocked');
-    expect(BLOCKING_LABELS).toEqual(['do not merge', 'dnm', 'blocked']);
+    expect(ESCALATION_NEEDED_LABEL).toBe('escalation needed');
+    expect(BLOCKING_LABELS).toEqual(['do not merge', 'dnm', 'blocked', 'escalation needed']);
   });
 
   it('pins the epic label', () => {
