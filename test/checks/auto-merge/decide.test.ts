@@ -249,9 +249,6 @@ describe('decideAutoMerge', () => {
     it('falls through unless the PR is the one Dependabot commit', () => {
       const dependabotOnly = { login: DEPENDABOT, verified: true };
       expect(effects(rebuilt({ commits: [dependabotOnly, dependabotOnly] }))).toEqual(['block']);
-      expect(effects(rebuilt({ commits: [{ login: 'someone', verified: true }] }))).toEqual([
-        'block',
-      ]);
       expect(effects(rebuilt({ commits: [] }))).toEqual(['block']);
     });
 

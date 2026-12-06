@@ -176,7 +176,9 @@ when all of these hold:
   and every lockfile left out (`nonLockfileFingerprint` in
   `src/checks/auto-merge/fingerprint.ts`). A changed version in a manifest, a
   workflow's `uses:` line in a GitHub Actions bump, or a file on only one side
-  differs. A change that is only lockfiles has nothing left to compare.
+  differs. A lockfile added or dropped on one side is ignored like any other
+  lockfile change. A change that is only lockfiles has nothing left to
+  compare.
 
 The lockfiles, matched by basename at any depth (`LOCKFILES` in
 `src/checks/auto-merge/lockfiles.ts`): `pnpm-lock.yaml`, `package-lock.json`,
@@ -187,8 +189,12 @@ The lockfiles, matched by basename at any depth (`LOCKFILES` in
 **Transitive re-resolution is accepted without review.** Dependabot regenerates
 the lockfile on every rebase and may resolve a transitive dependency to a
 release published since the bump was approved. Under this rule that passes and
-merges unreviewed. The direct versions the PR sets are compared, so a change to
-those goes back for review.
+merges unreviewed. Direct versions are compared only where they appear outside
+a lockfile, as in a manifest. A direct dependency whose version lives only in
+the lockfile (npm's `widen` or `increase-if-necessary` strategy when the new
+release fits the declared range, or a Cargo update within range) can move on a
+rebuild and still pass. Catching that would mean parsing every ecosystem's
+lockfile, so it is an accepted limit.
 
 The commit message isn't read. Dependabot's `updated-dependencies` block looks
 like the natural thing to compare, but Dependabot leaves it stale when a
@@ -200,7 +206,9 @@ outside lockfiles, a head someone else pushed, a commit that isn't
 Dependabot's, or a read that failed. That normally blocks, which sends the PR
 back for re-review. These reads happen only on a Dependabot PR whose head has
 moved past the record, and a failed one leaves its fact absent rather than
-failing the run.
+failing the run. If the run starts before GitHub has recorded Dependabot's
+force-push event, the latest event names the previous head, and a genuine
+rebuild blocks until it is re-armed or re-run.
 
 ## A bot's own PR, armed by a bot, is exempt
 

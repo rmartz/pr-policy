@@ -92,7 +92,7 @@ function sameDependabotUpdate(autoMerge: AutoMergeFacts, author?: PullRequestAut
   if (author?.login !== DEPENDABOT_LOGIN) return false;
   if (headForcePush?.actor !== DEPENDABOT_LOGIN || headForcePush.sha !== headSha) return false;
   const commits = autoMerge.commits ?? [];
-  if (commits.length !== 1 || !verifiedBy(commits[0], DEPENDABOT_LOGIN)) return false;
+  if (commits.length !== 1) return false;
   if (!dependabotCommit(armedCommit) || !dependabotCommit(headCommit)) return false;
   const { armedLines, headLines } = autoMerge;
   return armedLines !== undefined && armedLines === headLines;

@@ -58,7 +58,8 @@ Invariants that hold whatever a future change looks like:
   leaves `pr-policy` pending; red is reserved for problems the author can fix.
 - **Content, not history.** A check's input is the PR's current state: its
   content, who applied each sign-off label on it, and its current auto-merge
-  request with the head pr-policy recorded it armed on. If a rule needs review
+  request with the head pr-policy recorded it armed on (and, for a Dependabot
+  rebuild, who authored and force-pushed its heads). If a rule needs review
   history, it doesn't belong here.
 - **A sign-off counts only from someone who could merge.** Read every human
   sign-off label through `signOffState` (`src/sign-off.ts`).
