@@ -1,7 +1,7 @@
 ---
 type: Library
 title: Blocking labels
-description: The merge-block check — holds pr-policy pending while a PR carries do not merge, dnm, or blocked, how labels are matched, why it holds rather than blocks, and why any actor's label counts.
+description: The merge-block check — holds pr-policy pending while a PR carries do not merge, dnm, blocked, or escalation needed, how labels are matched, why it holds rather than blocks, and why any actor's label counts.
 resource: src/checks/merge-block.ts
 tags: [pr-policy, labels, merge-gate]
 ---
@@ -11,16 +11,19 @@ tags: [pr-policy, labels, merge-gate]
 The `merge-block` check (`src/checks/merge-block.ts`) holds `pr-policy` pending
 while the PR carries any of these labels:
 
-| Label          | Usual meaning                        |
-| -------------- | ------------------------------------ |
-| `do not merge` | A person's explicit veto.            |
-| `dnm`          | Shorthand for `do not merge`.        |
-| `blocked`      | Waiting on something outside the PR. |
+| Label               | Usual meaning                                    |
+| ------------------- | ------------------------------------------------ |
+| `do not merge`      | A person's explicit veto.                        |
+| `dnm`               | Shorthand for `do not merge`.                    |
+| `blocked`           | Waiting on something outside the PR.             |
+| `escalation needed` | An agent's verdict that a person must decide it. |
 
 Because `pr-policy` is a required check, the label stops every merge path: a
 person pressing merge, native auto-merge, and bot-automerge.
-`escalation needed` was a blocking label until its only writer, the PR
-automation, was retired.
+`escalation needed` matters most for the last two: an agent may arm auto-merge,
+and bot-automerge re-arms a Dependabot patch or minor on every rebuild, so
+without the hold an escalated PR could merge with no person looking. See
+[decisions](../decisions.md#escalation-needed-holds-the-merge).
 
 Matching ignores case and treats `-`, `_`, and spaces alike, so `Do Not Merge`,
 `do-not-merge`, and `DO_NOT_MERGE` all count. The finding names each label as

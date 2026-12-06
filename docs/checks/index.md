@@ -20,8 +20,8 @@ One page per registered check, each bound to its module under `src/checks/`.
 - [Base branch](base-branch.md): any PR may merge into the default branch, and
   a non-epic PR into an open epic's branch; every other stacked PR waits for its
   base to merge.
-- [Blocking labels](merge-block.md): the hold `do not merge`, `dnm`, and
-  `blocked` put on a PR, and why any actor's label counts.
+- [Blocking labels](merge-block.md): the hold `do not merge`, `dnm`,
+  `blocked`, and `escalation needed` put on a PR, and why any actor's label counts.
 - [Auto-merge guard](auto-merge.md): fails `pr-policy` when native auto-merge
   would merge a change other than the one it was armed on, how a clean branch
   update or rebase still passes, how a Dependabot rebuild of the same update

@@ -59,12 +59,20 @@ export const SIGN_OFF_LABELS = [
 /**
  * Labels a person puts on a PR to stop it merging. The merge-block check holds
  * `pr-policy` while any of them is present, and never applies or removes one.
- * `dnm` is shorthand for `do not merge`.
+ * `dnm` is shorthand for `do not merge`. `escalation needed` is an agent's
+ * verdict that a person must decide, such as the `/review` skill's
+ * `escalation-needed`.
  */
 export const DO_NOT_MERGE_LABEL = 'do not merge';
 export const DNM_LABEL = 'dnm';
 export const BLOCKED_LABEL = 'blocked';
-export const BLOCKING_LABELS = [DO_NOT_MERGE_LABEL, DNM_LABEL, BLOCKED_LABEL] as const;
+export const ESCALATION_NEEDED_LABEL = 'escalation needed';
+export const BLOCKING_LABELS = [
+  DO_NOT_MERGE_LABEL,
+  DNM_LABEL,
+  BLOCKED_LABEL,
+  ESCALATION_NEEDED_LABEL,
+] as const;
 
 /**
  * Marks a PR as an epic: a long-running feature branch that other PRs may merge
