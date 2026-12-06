@@ -471,11 +471,12 @@ it lives here rather than in merge-safety, inside the one required verdict.
   limit: an agent running as a GitHub App would be exempt too. A consumer
   allow-list was rejected for now, since an empty default would guard
   bot-automerge, whose Dependabot rebases legitimately move the change.
-- **A Dependabot rebuild of the same update is the same change.** GitHub keeps
-  an agent's arming across Dependabot's force-pushes, and a rebase moves
-  lockfile context. When Dependabot provably pushed the head and both heads
-  are its own commits, the same `updated-dependencies` and the same added and
-  removed lines pass ([details](checks/auto-merge.md#a-dependabot-rebuild-of-the-same-update)).
+- **A Dependabot rebuild of the same update is the same change.** When
+  Dependabot provably pushed the head and both heads are its own commits, the
+  same added and removed lines outside lockfiles pass. Transitive
+  re-resolution is accepted unreviewed, by the user's choice; the stale
+  `updated-dependencies` block isn't read
+  ([details](checks/auto-merge.md#a-dependabot-rebuild-of-the-same-update)).
 
 **The armed head is current state, recorded.** GitHub records when auto-merge
 was enabled but not on which head, so the check keeps a marker comment it owns,

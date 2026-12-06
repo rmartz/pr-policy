@@ -1,7 +1,7 @@
 /**
  * The commit reads behind the `auto-merge` check: who authored each PR commit
  * and whether GitHub verified it (the bot exemption), and, on a Dependabot PR
- * whose head moved past the arm record, both head commits with their messages
+ * whose head moved past the arm record, who authored and committed both heads
  * and who force-pushed the current head (the Dependabot rebuild rule).
  */
 import { DEPENDABOT_LOGIN } from '../checks/dependabot/index.js';
@@ -20,7 +20,7 @@ interface CommitApi {
   sha: string;
   author: { login: string } | null;
   committer?: { login: string } | null;
-  commit: { message?: string; verification?: { verified: boolean } | null };
+  commit: { verification?: { verified: boolean } | null };
 }
 
 /** A PR issue event, reduced to what is read. */
@@ -57,7 +57,7 @@ function authorships(commits: readonly CommitApi[]): CommitAuthorship[] {
 }
 
 function authored(commit: CommitApi): AuthoredCommit {
-  const out: AuthoredCommit = { ...authorship(commit), message: commit.commit.message ?? '' };
+  const out: AuthoredCommit = authorship(commit);
   if (commit.committer !== undefined && commit.committer !== null) {
     out.committer = commit.committer.login;
   }
@@ -88,12 +88,21 @@ function latestForcePush(events: readonly IssueEvent[]): AutoMergeFacts['headFor
   return { actor, sha };
 }
 
+/** `read`'s result, or `null` when it fails or throws (a non-JSON body, say). */
+async function soft<T>(read: Promise<T | null>): Promise<T | null> {
+  try {
+    return await read;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * On a Dependabot PR whose head moved past the record: the PR's commits, both
- * head commits with their messages, and who force-pushed the current head, so
- * a rebuild that kept the same `updated-dependencies` reads as the same
- * change. A failed read leaves its fact absent, which falls through to the
- * fingerprint. Only a PR Dependabot opened is read.
+ * On a Dependabot PR whose head moved past the record: the PR's commits, who
+ * authored and committed both heads, and who force-pushed the current head,
+ * to prove Dependabot made both heads. Each failed read leaves only its own
+ * fact absent, which falls through to the fingerprint. Only a PR Dependabot
+ * opened is read.
  */
 export async function gatherDependabotRebuild(
   target: PullRequestTarget,
@@ -105,16 +114,10 @@ export async function gatherDependabotRebuild(
   if (author !== DEPENDABOT_LOGIN) return;
   const forcePush = latestForcePush(events);
   if (forcePush !== undefined) autoMerge.headForcePush = forcePush;
-  let commits: CommitApi[] | null;
-  let armed: unknown;
-  try {
-    [commits, armed] = await Promise.all([
-      readCommits(target),
-      clientOf(target).getJson(`repos/${target.repo}/commits/${armedSha}`),
-    ]);
-  } catch {
-    return;
-  }
+  const [commits, armed] = await Promise.all([
+    soft(readCommits(target)),
+    soft(clientOf(target).getJson(`repos/${target.repo}/commits/${armedSha}`)),
+  ]);
   if (commits !== null) {
     autoMerge.commits = authorships(commits);
     const head = commits.find((commit) => commit.sha === autoMerge.headSha);

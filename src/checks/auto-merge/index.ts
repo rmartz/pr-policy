@@ -15,11 +15,10 @@
  *   clean branch update or rebase) passes and re-arms at the new head; a
  *   different one blocks until someone re-reviews and re-arms.
  * - A Dependabot PR whose current head Dependabot force-pushed, with both
- *   heads Dependabot's verified commits recording the same
- *   `updated-dependencies` and the same added and removed lines, carries the
- *   same change even when a rebase moved the fingerprint's context lines
- *   (src/checks/auto-merge/dependabot-update.ts). It re-arms like a clean
- *   update.
+ *   heads Dependabot's verified commits adding and removing the same lines
+ *   outside lockfiles, carries the same change even when a rebase moved
+ *   context lines or re-resolved a lockfile (src/checks/auto-merge/lockfiles.ts).
+ *   It re-arms like a clean update.
  * - Anything unknown (no enable event, no record, an unreadable change) blocks:
  *   this sits inside the required `pr-policy` verdict, so it fails closed.
  *
@@ -38,7 +37,6 @@ import type {
   PullRequestFacts,
 } from '../../policy.js';
 import { DEPENDABOT_LOGIN } from '../dependabot/index.js';
-import { updatedDependencies } from './dependabot-update.js';
 
 export const AUTO_MERGE_CHECK = 'auto-merge';
 
@@ -83,10 +81,11 @@ function dependabotCommit(commit: AuthoredCommit | undefined): commit is Authore
  * Dependabot must have made the current head: it opened the PR, the PR is the
  * one head commit, and Dependabot force-pushed that head (a server-side event
  * nobody else can write). Both heads must be Dependabot's verified commits,
- * committed by GitHub, recording the same `updated-dependencies`, and adding
- * and removing the same lines in the same files once context is dropped.
- * Anything unread, unproven, or unparseable is `false`, so the fingerprint
- * decides as for any other PR.
+ * committed by GitHub, adding and removing the same lines in the same files
+ * once context and lockfiles are dropped. A commit message isn't read:
+ * Dependabot leaves its `updated-dependencies` block stale when a force-push
+ * moves the versions. Anything unread or unproven is `false`, so the
+ * fingerprint decides as for any other PR.
  */
 function sameDependabotUpdate(autoMerge: AutoMergeFacts, author?: PullRequestAuthor): boolean {
   const { armedCommit, headCommit, headForcePush, headSha } = autoMerge;
@@ -96,9 +95,7 @@ function sameDependabotUpdate(autoMerge: AutoMergeFacts, author?: PullRequestAut
   if (commits.length !== 1 || !verifiedBy(commits[0], DEPENDABOT_LOGIN)) return false;
   if (!dependabotCommit(armedCommit) || !dependabotCommit(headCommit)) return false;
   const { armedLines, headLines } = autoMerge;
-  if (armedLines === undefined || armedLines !== headLines) return false;
-  const armed = updatedDependencies(armedCommit.message);
-  return armed !== undefined && armed === updatedDependencies(headCommit.message);
+  return armedLines !== undefined && armedLines === headLines;
 }
 
 /**
@@ -182,7 +179,7 @@ export function decideAutoMerge(pr: PullRequestFacts): CheckResult {
       findings: [
         finding(
           'info',
-          `Auto-merge was armed on ${short(record.sha)}; Dependabot rebuilt the PR as ${short(headSha)} with the same dependency updates and changed lines, so it is re-armed there.`,
+          `Auto-merge was armed on ${short(record.sha)}; Dependabot rebuilt the PR as ${short(headSha)} with the same changed lines outside lockfiles, so it is re-armed there.`,
         ),
       ],
       autoMergeArm: headSha,

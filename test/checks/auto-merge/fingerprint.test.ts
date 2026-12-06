@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   COMPARE_FILE_LIMIT,
   changeFingerprint,
+  nonLockfileFingerprint,
 } from '../../../src/checks/auto-merge/fingerprint.js';
+import { LOCKFILES, isLockfile } from '../../../src/checks/auto-merge/lockfiles.js';
 import type { CompareFile } from '../../../src/checks/auto-merge/fingerprint.js';
 import { markerBody, parseMarker } from '../../../src/checks/auto-merge/marker.js';
 
@@ -77,20 +79,6 @@ describe('changeFingerprint', () => {
     expect(changeFingerprint([binary('one')])).not.toBe(changeFingerprint([binary('two')]));
   });
 
-  it('without context, keeps the added and removed lines but drops context and hunk boundaries', () => {
-    const lines = (patch: string) => changeFingerprint([file(patch)], { context: false });
-    expect(lines('@@ -1,2 +1,2 @@\n old\n-a\n+b')).toBe(
-      lines('@@ -9,3 +9,3 @@ x\n new\n-a\n@@ -20 +20 @@\n+b'),
-    );
-    expect(lines('@@ -1 +1 @@\n-a\n+b')).not.toBe(lines('@@ -1 +1 @@\n-a\n+c'));
-    expect(lines('@@ -1 +1 @@\n+b\n\\ No newline at end of file')).not.toBe(
-      lines('@@ -1 +1 @@\n+b'),
-    );
-    expect(changeFingerprint([file('@@ -1 +1 @@\n old\n+b')])).not.toBe(
-      changeFingerprint([file('@@ -1 +1 @@\n new\n+b')]),
-    );
-  });
-
   it('refuses a file list long enough to be truncated', () => {
     const files = Array.from({ length: COMPARE_FILE_LIMIT }, (_, i) =>
       file('@@ -1 +1 @@\n+x', { filename: `f${i}` }),
@@ -112,5 +100,82 @@ describe('arm marker', () => {
     expect(parseMarker(null)).toBeUndefined();
     expect(parseMarker(`> quoting\n${markerBody(sha)}`)).toBeUndefined();
     expect(parseMarker('<!-- pr-policy:auto-merge-armed abc -->')).toBeUndefined();
+  });
+});
+
+describe('nonLockfileFingerprint', () => {
+  const at = (filename: string, patch: string) => ({
+    filename,
+    status: 'modified',
+    sha: patch,
+    patch,
+  });
+  const manifest = (version: string, context = ' "name": "app",') =>
+    at(
+      'package.json',
+      `@@ -3,2 +3,2 @@\n${context}\n-    "foo": "^1.0.0",\n+    "foo": "^${version}",`,
+    );
+  const lock = (resolved: string) =>
+    at('pnpm-lock.yaml', `@@ -10 +10 @@\n-  foo@1.0.0\n+  foo@2.0.0\n+  bar@${resolved}`);
+
+  it('ignores moved context and lockfile re-resolution, so a same-version rebase matches', () => {
+    expect(nonLockfileFingerprint([manifest('2.0.0'), lock('7.6.0')])).toBe(
+      nonLockfileFingerprint([manifest('2.0.0', ' "private": true,'), lock('7.6.1')]),
+    );
+  });
+
+  it('differs when a version line moved, whatever a stale commit message says', () => {
+    // rmartz/personal-budget#623: a force-push moved package.json to a newer
+    // release while the commit's updated-dependencies block stayed the same.
+    expect(nonLockfileFingerprint([manifest('2.0.0'), lock('7.6.0')])).not.toBe(
+      nonLockfileFingerprint([manifest('2.0.1'), lock('7.6.0')]),
+    );
+  });
+
+  it('differs when one entry of a grouped update changed', () => {
+    const grouped = (bar: string) =>
+      at(
+        'package.json',
+        `@@ -3,2 +3,2 @@\n-"foo": "^1"\n-"bar": "^1"\n+"foo": "^2"\n+"bar": "^${bar}"`,
+      );
+    expect(nonLockfileFingerprint([grouped('1.4.0')])).not.toBe(
+      nonLockfileFingerprint([grouped('1.5.0')]),
+    );
+  });
+
+  it('differs when a file is on only one side, such as a workflow an Actions bump changed', () => {
+    const workflow = at('.github/workflows/ci.yml', '@@ -5 +5 @@\n-uses: a@v1\n+uses: a@v2');
+    expect(nonLockfileFingerprint([manifest('2.0.0')])).not.toBe(
+      nonLockfileFingerprint([manifest('2.0.0'), workflow]),
+    );
+    expect(nonLockfileFingerprint([workflow])).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('keeps the `\\ No newline` marker', () => {
+    const plain = at('a.txt', '@@ -1 +1 @@\n+b');
+    const marked = at('a.txt', '@@ -1 +1 @@\n+b\n\\ No newline at end of file');
+    expect(nonLockfileFingerprint([plain])).not.toBe(nonLockfileFingerprint([marked]));
+  });
+
+  it('matches lockfiles by basename at any depth, and only those', () => {
+    expect(isLockfile('pnpm-lock.yaml')).toBe(true);
+    expect(isLockfile('apps/web/package-lock.json')).toBe(true);
+    expect(isLockfile('go.sum')).toBe(true);
+    expect(isLockfile('package.json')).toBe(false);
+    expect(isLockfile('docs/yarn.lock.md')).toBe(false);
+    expect(LOCKFILES).toContain('bun.lockb');
+  });
+
+  it('is undefined for a change that is only lockfiles, or a list that may be truncated', () => {
+    expect(
+      nonLockfileFingerprint([lock('7.6.0'), at('sub/Cargo.lock', '@@ -1 +1 @@\n+x')]),
+    ).toBeUndefined();
+    const many = Array.from({ length: COMPARE_FILE_LIMIT }, (_, i) => manifest(`${i}.0.0`));
+    expect(nonLockfileFingerprint(many)).toBeUndefined();
+  });
+
+  it('keeps a lockfile renamed from a file that wasn’t one', () => {
+    const renamed = { ...lock('1'), status: 'renamed', previous_filename: 'notes.txt' };
+    expect(nonLockfileFingerprint([renamed])).toMatch(/^[0-9a-f]{64}$/);
   });
 });

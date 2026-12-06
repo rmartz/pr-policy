@@ -11,7 +11,7 @@
  * blocks with a reason, or falls through to the fingerprint.
  */
 import { currentRecord, isBotArmed } from '../checks/auto-merge/index.js';
-import { changeFingerprint } from '../checks/auto-merge/fingerprint.js';
+import { changeFingerprint, nonLockfileFingerprint } from '../checks/auto-merge/fingerprint.js';
 import type { CompareFile } from '../checks/auto-merge/fingerprint.js';
 import { markerBody, parseMarker } from '../checks/auto-merge/marker.js';
 import { PR_POLICY_CHECK_NAME } from '../contract.js';
@@ -127,7 +127,8 @@ async function gatherArmRecord(
 
 /**
  * The fingerprints of `sha`'s net change from its merge base with the base
- * tip: with context, and over only the added and removed lines.
+ * tip: with context, and over only the added and removed lines outside
+ * lockfiles.
  */
 async function gatherChange(
   target: PullRequestTarget,
@@ -139,7 +140,7 @@ async function gatherChange(
   if (files === undefined) return {};
   return {
     change: changeFingerprint(files),
-    lines: changeFingerprint(files, { context: false }),
+    lines: nonLockfileFingerprint(files),
   };
 }
 

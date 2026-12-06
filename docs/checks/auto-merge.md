@@ -1,7 +1,7 @@
 ---
 type: Library
 title: Auto-merge guard
-description: The auto-merge check — fails pr-policy when native auto-merge would merge a head whose change differs from the head it was armed on, how a clean branch update or rebase is told apart from a new change, how a Dependabot rebase or recreate of the same update passes, the arm-marker comment it records, the bot exemption, how it fails closed, and the caller triggers it needs.
+description: The auto-merge check — fails pr-policy when native auto-merge would merge a head whose change differs from the head it was armed on, how a clean branch update or rebase is told apart from a new change, how a Dependabot rebase or recreate of the same update passes (lockfile re-resolution accepted), the arm-marker comment it records, the bot exemption, how it fails closed, and the caller triggers it needs.
 resource: src/checks/auto-merge/index.ts
 tags: [pr-policy, auto-merge, merge-gate]
 ---
@@ -25,7 +25,7 @@ Dependabot rebuilding the same update keeps it green; anything else turns
 | A bot's PR, armed by a bot, holding only that bot's verified commits             | `info`   | passes this gate |
 | Armed on the current head                                                        | `info`   | passes this gate |
 | Head moved, same change (branch update from base, rebase): **re-armed** there    | `info`   | passes this gate |
-| Dependabot rebuilt it, same update and changed lines: **re-armed** there         | `info`   | passes this gate |
+| Dependabot rebuilt it, same lines outside lockfiles: **re-armed** there          | `info`   | passes this gate |
 | Head moved, different change (a new commit, a review fix, a conflict resolution) | `block`  | red              |
 | Armed head unknown (no record, no enable event, a change that can't be read)     | `block`  | red              |
 
@@ -156,48 +156,51 @@ is force-pushed away; that compare fails, and the PR blocks until re-armed.
 An agent arms a major Dependabot bump itself, after approving it, with
 `gh pr merge --auto --match-head-commit <sha>`. GitHub keeps auto-merge enabled
 when Dependabot force-pushes, so when two approved bumps conflict and Dependabot
-rebases one, the rebuilt lockfile's context lines move and the fingerprint
-differs, though the update didn't change. So on a Dependabot PR, the check also
-compares what each head records and adds.
-
-It counts as the same change, and re-arms at the new head, when all of these
-hold:
+rebases one, the rebuilt manifest's context lines move and the lockfile is
+re-resolved, and the fingerprint differs though the bump didn't change. So on a
+Dependabot PR, a moved head also counts as the same change, and re-arms there,
+when all of these hold:
 
 - **Dependabot made the current head.** Dependabot (`dependabot[bot]`) opened
   the PR, the PR is one commit (the head), and the PR's latest
   `head_ref_force_pushed` event was Dependabot's and names that head. GitHub
-  records the event's actor server-side, so nobody else can write it.
+  records the event's actor server-side, so nobody else can write it. Reading
+  it is current state, as for the [UAT head binding](uat.md#sign-offs-are-bound-to-the-head).
 - **Both heads are Dependabot's commits.** Each has Dependabot as its GitHub
   author, a signature GitHub verified, and GitHub (`web-flow`) as committer.
   GitHub's verification vouches for the committer, not the author: a write
   user can sign a commit of their own with Dependabot's author email, which
   the committer check refuses.
-- **The same update.** Both messages hold a readable `updated-dependencies`
-  block (`src/checks/auto-merge/dependabot-update.ts`), the YAML Dependabot
-  appends between a `---` line and a `...` line, and both list the same
-  dependencies: each one's `dependency-name`, `dependency-version`, and, where
-  present, `directory` and `dependency-type`. A grouped update lists several;
-  order doesn't matter. Versions are compared as written.
-- **The same changed lines.** Both heads add and remove the same lines in the
-  same files, compared like the fingerprint but with context lines and hunk
-  boundaries dropped. A rebase that only moved the lockfile's context passes;
-  a recreate that resolves a transitive dependency to a newer release, or
-  touches another file, doesn't.
+- **The same lines outside lockfiles.** Both heads add and remove exactly the
+  same lines in the same files, with context lines and hunk offsets dropped
+  and every lockfile left out (`nonLockfileFingerprint` in
+  `src/checks/auto-merge/fingerprint.ts`). A changed version in a manifest, a
+  workflow's `uses:` line in a GitHub Actions bump, or a file on only one side
+  differs. A change that is only lockfiles has nothing left to compare.
 
-`update-type` and `dependency-group` are ignored: a base that moved the
-starting version can change the update type without changing where the
-dependency lands. The rest of the message (release notes, the subject's "from"
-version) is ignored too. The last block in the message is read, since
-Dependabot appends its own after any release notes it quotes.
+The lockfiles, matched by basename at any depth (`LOCKFILES` in
+`src/checks/auto-merge/lockfiles.ts`): `pnpm-lock.yaml`, `package-lock.json`,
+`npm-shrinkwrap.json`, `yarn.lock`, `bun.lock`, `bun.lockb`, `poetry.lock`,
+`uv.lock`, `Pipfile.lock`, `Gemfile.lock`, `Cargo.lock`, `go.sum`,
+`composer.lock`.
 
-Anything else falls through to the fingerprint as on any PR: a different
-version, dependency set, or changed line; a head someone else pushed; any
-commit that isn't Dependabot's; an older message without `dependency-version`;
-or a read that failed. That normally blocks, which sends the PR back for
-re-review. These reads happen only on a Dependabot PR whose head has moved past
-the record, and a failed one leaves its fact absent rather than failing the
-run. The armed commit is read with the single-commit API, which also returns
-its diff, so a grouped update too large for GitHub to serve falls through.
+**Transitive re-resolution is accepted without review.** Dependabot regenerates
+the lockfile on every rebase and may resolve a transitive dependency to a
+release published since the bump was approved. Under this rule that passes and
+merges unreviewed. The direct versions the PR sets are compared, so a change to
+those goes back for review.
+
+The commit message isn't read. Dependabot's `updated-dependencies` block looks
+like the natural thing to compare, but Dependabot leaves it stale when a
+force-push moves the versions (seen on a grouped update whose `package.json`
+moved 7.4.4 to 7.4.5 while the block still said 7.4.4).
+
+Anything else falls through to the fingerprint as on any PR: a different line
+outside lockfiles, a head someone else pushed, a commit that isn't
+Dependabot's, or a read that failed. That normally blocks, which sends the PR
+back for re-review. These reads happen only on a Dependabot PR whose head has
+moved past the record, and a failed one leaves its fact absent rather than
+failing the run.
 
 ## A bot's own PR, armed by a bot, is exempt
 
