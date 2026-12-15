@@ -266,6 +266,61 @@ describe.each(await transports())('applyLabelEdits over %s', (_name, makeClient)
     ]);
   });
 
+  const evaluation = (staleSignOffs: { label: string; appliedAt: string }[]) => ({
+    outcome: 'pending' as const,
+    title: 't',
+    summary: 's',
+    findings: [],
+    labelsToAdd: [],
+    labelsToRemove: [],
+    staleSignOffs,
+  });
+  const labeled = (label: string, at: string) => ({
+    event: 'labeled',
+    label: { name: label },
+    actor: { login: 'reed', type: 'User' },
+    created_at: at,
+  });
+  const STALE = '2026-10-01T11:30:00Z';
+  const FRESH = '2026-10-01T12:30:00Z';
+
+  it('removes a stale sign-off whose judged application is still its latest', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [labeled('UAT passed', STALE)]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'UAT passed', appliedAt: STALE }]),
+    );
+    expect(github.writes).toEqual([
+      { method: 'DELETE', path: 'repos/o/r/issues/7/labels/UAT%20passed', body: undefined },
+    ]);
+  });
+
+  it('keeps a sign-off a person applied again after the facts were read', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [
+      labeled('UAT passed', STALE),
+      labeled('UAT passed', FRESH),
+    ]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'UAT passed', appliedAt: STALE }]),
+    );
+    expect(github.writes).toEqual([]);
+  });
+
+  it('removes nothing when the label events cannot be re-read', async () => {
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'no UAT needed', appliedAt: STALE }]),
+    );
+    expect(github.writes).toEqual([]);
+  });
+
+  it('reads nothing when there is no stale sign-off', async () => {
+    await applyLabelEdits({ repo: 'o/r', pr: 7, client: makeClient() }, evaluation([]));
+    expect(github.reads).toEqual([]);
+    expect(github.writes).toEqual([]);
+  });
+
   it('records the auto-merge arm a check asked for', async () => {
     const sha = 'f'.repeat(40);
     github.responses.set('repos/o/r/issues/7/comments', []);

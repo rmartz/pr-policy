@@ -106,6 +106,7 @@ export type {
   PolicyCheck,
   PullRequestAuthor,
   PullRequestFacts,
+  StaleSignOff,
 } from './policy.js';
 export { buildReport } from './report.js';
 export { POLICY_OUTCOMES } from './report.js';

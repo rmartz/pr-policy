@@ -1,7 +1,7 @@
 ---
 type: Library
 title: UAT sign-off
-description: The uat check — a hard merge gate that holds every PR until its paths or a refactor title exempt it, or it carries a trusted UAT passed or no UAT needed applied after the current head was pushed — the trivial-PR rules and their fleet replay, why Dependabot PRs pass with no labels, who applies each sign-off under the session-driven process, the label actor check, the head binding and the push time it reads, the UAT needed label it keeps on PRs waiting for a sign-off, turning the gate off for a repo without UAT, and why the legacy tested alias was dropped.
+description: The uat check — a hard merge gate that holds every PR until its paths or a refactor title exempt it, or it carries a trusted UAT passed or no UAT needed applied after the current head was pushed — the trivial-PR rules and their fleet replay, why Dependabot PRs pass with no labels, who applies each sign-off under the session-driven process, the label actor check, the head binding and the push time it reads, the removal of a stale sign-off, the UAT needed label it keeps on PRs waiting for a sign-off, turning the gate off for a repo without UAT, and why the legacy tested alias was dropped.
 resource: src/checks/uat/index.ts
 tags: [pr-policy, uat, sign-off, merge-gate]
 ---
@@ -20,7 +20,9 @@ true.
 
 A missing sign-off is a `hold`, never "not required". That's what makes the gate
 race-free: auto-merge can be armed at any point, and the merge still waits here.
-The check never applies or removes a sign-off label. It keeps its own
+The check never applies a sign-off label. It
+[removes a stale one](#a-stale-sign-off-is-removed), so after a push the person
+only applies it again. It keeps its own
 [`UAT needed`](#uat-needed-marks-prs-waiting-for-a-sign-off) label in step with
 the verdict.
 
@@ -121,13 +123,13 @@ When a sign-off label is present but doesn't count, the check still holds and
 adds an `info` finding saying why, for example "`app[bot]` is a Bot, not a
 person".
 
-| PR state                               | Findings                          | `pr-policy`      |
-| -------------------------------------- | --------------------------------- | ---------------- |
-| Trivial                                | `info`: the categories it touches | passes this gate |
-| Trusted sign-off label                 | `info` headline: label and who    | passes this gate |
-| Sign-off label from an untrusted actor | `hold`, plus `info` saying why    | pending          |
-| Sign-off applied before the head       | `hold`, plus `info` saying why    | pending          |
-| No sign-off label                      | `hold`                            | pending          |
+| PR state                               | Findings                           | `pr-policy`      |
+| -------------------------------------- | ---------------------------------- | ---------------- |
+| Trivial                                | `info`: the categories it touches  | passes this gate |
+| Trusted sign-off label                 | `info` headline: label and who     | passes this gate |
+| Sign-off label from an untrusted actor | `hold`, plus `info` saying why     | pending          |
+| Sign-off applied before the head       | `hold`, `info` saying why; removed | pending          |
+| No sign-off label                      | `hold`                             | pending          |
 
 The caller runs on `labeled` / `unlabeled`, so applying a label re-evaluates
 the PR straight away. See the Action's consumer guide in
@@ -159,7 +161,8 @@ pusher writes and can forge:
 - **Applied at:** the time of the label's latest `labeled` event, the same event
   the [actor check](#who-can-sign-off) reads. Only removing the label and
   adding it again moves this time forward: adding a label the PR already has
-  records no event. The stale-label finding says so.
+  records no event. That is why the check
+  [removes a stale label](#a-stale-sign-off-is-removed).
 - **Pushed at:** the later of the PR's latest `head_ref_force_pushed` event and
   the creation of the head commit's earliest check suite. GitHub creates a
   commit's check suites when it is first pushed.
@@ -167,7 +170,7 @@ pusher writes and can forge:
 The label must be strictly later. When either time is unknown, the label doesn't
 count, so the gate fails closed. A stale sign-off is set aside before trust is
 judged: the check holds with an `info` finding saying why, and a current trusted
-sign-off beside it still passes. The check never removes the stale label.
+sign-off beside it still passes.
 
 A commit first pushed to another branch has its earliest check suite from that
 first push. So a commit pushed elsewhere, then fast-forwarded onto the PR after
@@ -180,6 +183,31 @@ them, neither sign-off counts.
 
 PRs that [need no UAT](#trivial-prs), Dependabot's included, carry no sign-off,
 so the binding never touches them.
+
+## A stale sign-off is removed
+
+When a `UAT passed` or `no UAT needed` was applied before the current head was
+pushed, the check removes it, so the person only applies it again once the
+current head is tested. The `uat` status says so: "`UAT passed` predated the
+current head, so pr-policy removed it. Apply it again…". A stale sign-off
+beside a current one comes off too; the current one still passes the gate.
+
+It removes a label only when it certainly predates the head:
+
+- **Both times are known, and the label is strictly older.** An unknown or
+  unparseable time, or one in the same second as the push, keeps the label, and
+  the finding asks for it to be removed and applied again by hand.
+- **It wasn't applied again meanwhile.** Just before removing it, the caller
+  (`applyLabelEdits`) re-reads the PR's label events and removes the label only
+  while the `labeled` event the check judged is still its latest. A failed
+  re-read removes nothing.
+
+The removal fires `unlabeled`, which re-runs pr-policy; that run finds no stale
+label and removes nothing. A PR that [needs no UAT](#trivial-prs) never has its
+sign-offs read, so a stale one stays. It uses the same `pull-requests: write`
+as `CI approval needed`, so callers need no new permission. A library caller
+gets the plan as the evaluation's `staleSignOffs`. Why is in
+[decisions.md](../decisions.md#a-stale-uat-sign-off-is-removed).
 
 ## `UAT needed` marks PRs waiting for a sign-off
 

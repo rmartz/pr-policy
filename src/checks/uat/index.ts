@@ -6,12 +6,19 @@
  * sign-off is a hold, never "not required", so a PR armed for auto-merge at any
  * point still waits here.
  *
- * It never applies or removes a sign-off label. The one label it writes is
- * `UAT needed`, which it owns outright: on while the gate holds a ready PR, off
- * otherwise. See docs/checks/uat.md.
+ * It never applies a sign-off label. It removes one only when it is stale:
+ * applied before the current head was pushed, so the person only has to apply
+ * it again. The one label it adds is `UAT needed`, which it owns outright: on
+ * while the gate holds a ready PR, off otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
-import type { CheckResult, Finding, PolicyCheck, PullRequestFacts } from '../../policy.js';
+import type {
+  CheckResult,
+  Finding,
+  PolicyCheck,
+  PullRequestFacts,
+  StaleSignOff,
+} from '../../policy.js';
 import { signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
 import { trivialCategories } from './trivial.js';
@@ -36,17 +43,40 @@ function hold(message: string): Finding {
   return { check: UAT_CHECK, message, effect: 'hold' };
 }
 
-/** Why a head-bound sign-off on the PR doesn't cover the current head, if it doesn't. */
-function staleReason(pr: PullRequestFacts, label: string): string | undefined {
+/**
+ * Why a head-bound sign-off on the PR doesn't cover the current head, if it
+ * doesn't. `removeAt` is set only when both times are known and the label was
+ * applied strictly before the push: then it predates the head for certain, and
+ * the check removes it. An unknown or same-second time keeps the label, so the
+ * check never removes one that may have been applied to the current head.
+ */
+function staleness(
+  pr: PullRequestFacts,
+  label: string,
+): { reason: string; removeAt?: string } | undefined {
   if (!HEAD_BOUND_SIGN_OFFS.includes(label)) return undefined;
   if (pr.headPushedAt === undefined) {
-    return 'the time the current head was pushed is unknown, so it may predate the head';
+    return {
+      reason: 'the time the current head was pushed is unknown, so it may predate the head',
+    };
   }
   const appliedAt = pr.signOffs.find((signOff) => signOff.label === label)?.appliedAt;
-  if (appliedAt === undefined) return 'the time it was applied is unknown';
-  // An unparseable time compares false, so it reads as stale.
-  if (Date.parse(appliedAt) > Date.parse(pr.headPushedAt)) return undefined;
-  return 'it was applied before the current head was pushed. Once the current head is tested, remove the label and apply it again: adding a label already on the PR records nothing';
+  if (appliedAt === undefined) return { reason: 'the time it was applied is unknown' };
+  const applied = Date.parse(appliedAt);
+  const pushed = Date.parse(pr.headPushedAt);
+  // An unparseable time compares false, so it reads as stale but is kept.
+  if (applied > pushed) return undefined;
+  if (applied < pushed) {
+    return {
+      reason:
+        'it was applied before the current head was pushed, so pr-policy removes it. Apply it again once the current head has been tested',
+      removeAt: appliedAt,
+    };
+  }
+  return {
+    reason:
+      'it may have been applied before the current head was pushed. Once the current head is tested, remove the label and apply it again: adding a label already on the PR records nothing',
+  };
 }
 
 /**
@@ -54,34 +84,49 @@ function staleReason(pr: PullRequestFacts, label: string): string | undefined {
  * ready for review, off otherwise. A draft isn't ready for UAT, so it never
  * carries the label; an absent `draft` reads as ready.
  */
-function withNeededLabel(pr: PullRequestFacts, findings: Finding[]): CheckResult {
+function withNeededLabel(
+  pr: PullRequestFacts,
+  findings: Finding[],
+  staleSignOffs: StaleSignOff[],
+): CheckResult {
   const waiting = findings.some((finding) => finding.effect === 'hold') && pr.draft !== true;
   const flagged = pr.labels.includes(UAT_NEEDED_LABEL);
   return {
     findings,
     labelsToAdd: waiting && !flagged ? [UAT_NEEDED_LABEL] : [],
     labelsToRemove: !waiting && flagged ? [UAT_NEEDED_LABEL] : [],
+    ...(staleSignOffs.length > 0 ? { staleSignOffs } : {}),
   };
 }
 
 /** Decide the gate, and reconcile the `UAT needed` label with it. */
 export function decideUat(pr: PullRequestFacts): CheckResult {
-  return withNeededLabel(pr, gateFindings(pr));
+  const { findings, staleSignOffs } = gateFindings(pr);
+  return withNeededLabel(pr, findings, staleSignOffs);
+}
+
+interface Gate {
+  findings: Finding[];
+  /** Stale sign-offs to remove; only a PR that needs UAT has any. */
+  staleSignOffs: StaleSignOff[];
 }
 
 /** The gate: trivial paths and `refactor` exempt; else a trusted, current sign-off. */
-function gateFindings(pr: PullRequestFacts): Finding[] {
+function gateFindings(pr: PullRequestFacts): Gate {
   const categories = trivialCategories(pr);
   if (categories !== undefined) {
     const kinds = categories.length > 0 ? categories.join(', ') : 'no files';
-    return [info(`No UAT needed: the PR changes only ${kinds}.`)];
+    return { findings: [info(`No UAT needed: the PR changes only ${kinds}.`)], staleSignOffs: [] };
   }
 
   // A refactor changes no behaviour, so there is nothing to user-test. The
   // title check blocks a refactor that touches a test, and a mislabeled
   // behaviour change would also lose its release, so the type is trusted here.
   if (parseTitle(pr.title)?.type === 'refactor') {
-    return [info('No UAT needed: a refactor changes no behaviour.')];
+    return {
+      findings: [info('No UAT needed: a refactor changes no behaviour.')],
+      staleSignOffs: [],
+    };
   }
   return signOffFindings(pr);
 }
@@ -89,33 +134,47 @@ function gateFindings(pr: PullRequestFacts): Finding[] {
 /**
  * Whether a trusted, current sign-off is on a PR that needs UAT. A stale
  * sign-off (older than the head) is set aside before trust is judged, so it
- * neither passes the gate nor hides a current one.
+ * neither passes the gate nor hides a current one. One that certainly predates
+ * the head is planned for removal, whether or not another sign-off passes.
  */
-function signOffFindings(pr: PullRequestFacts): Finding[] {
+function signOffFindings(pr: PullRequestFacts): Gate {
   const stale = PASSING_LABELS.flatMap((label) => {
     if (!pr.labels.includes(label)) return [];
-    const reason = staleReason(pr, label);
-    return reason === undefined ? [] : [{ label, reason }];
+    const found = staleness(pr, label);
+    return found === undefined ? [] : [{ label, ...found }];
   });
+  const staleSignOffs = stale.flatMap(({ label, removeAt }) =>
+    removeAt === undefined ? [] : [{ label, appliedAt: removeAt }],
+  );
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);
   if (state.status === 'trusted') {
-    return [
-      {
-        ...info(`UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\``),
-        headline: true,
-      },
-    ];
+    const signedOff = info(
+      `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\``,
+    );
+    return { findings: [{ ...signedOff, headline: true }], staleSignOffs };
   }
 
-  const waiting = hold(
-    `Waiting for UAT. Apply (or re-apply) \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`,
-  );
+  const waiting = hold(waitingMessage(staleSignOffs));
   const why = stale.map(({ label, reason }) => info(`\`${label}\` doesn't count: ${reason}.`));
   if (state.status === 'untrusted') {
     why.push(info(`\`${state.label}\` doesn't count: ${state.reason}.`));
   }
-  return [waiting, ...why];
+  return { findings: [waiting, ...why], staleSignOffs };
+}
+
+/**
+ * The hold message, which leads the `uat` status. When a stale sign-off is
+ * being removed it says so, so the person knows applying it again is all
+ * that's left.
+ */
+function waitingMessage(removed: readonly StaleSignOff[]): string {
+  if (removed.length > 0) {
+    const labels = removed.map(({ label }) => `\`${label}\``).join(' and ');
+    const again = removed.length > 1 ? 'the one that applies' : 'it';
+    return `Waiting for UAT. ${labels} predated the current head, so pr-policy removed ${removed.length > 1 ? 'them' : 'it'}. Apply ${again} again once the current head has been tested.`;
+  }
+  return `Waiting for UAT. Apply \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`;
 }
 
 export const uatCheck: PolicyCheck = {

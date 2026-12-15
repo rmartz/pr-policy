@@ -14,7 +14,7 @@ import type { FileChange, OpenPullRequest, PullRequestBase, PullRequestFacts } f
 import { applyAutoMergeArm, gatherAutoMerge } from './auto-merge.js';
 import type { AutoMergeApi } from './auto-merge.js';
 import { gatherHeadPushedAt } from './head-push.js';
-import { gatherSignOffs } from './sign-offs.js';
+import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
 
 export interface PullRequestTarget extends ClientTarget {
   repo: string;
@@ -174,8 +174,9 @@ export async function openPullRequestsAtHead(
 }
 
 /**
- * Apply the edits the checks planned: the labels this package owns, and the
- * `auto-merge` check's arm record (a marker comment this package owns).
+ * Apply the edits the checks planned: the labels this package owns, the stale
+ * UAT sign-offs the `uat` check found, and the `auto-merge` check's arm record
+ * (a marker comment this package owns).
  */
 export async function applyLabelEdits(
   target: PullRequestTarget,
@@ -188,6 +189,7 @@ export async function applyLabelEdits(
   for (const label of evaluation.labelsToRemove) {
     await client.removeLabel(target.repo, target.pr, label);
   }
+  await removeStaleSignOffs({ ...target, client }, evaluation.staleSignOffs ?? []);
   if (evaluation.autoMergeArm !== undefined) {
     await applyAutoMergeArm({ ...target, client }, evaluation.autoMergeArm);
   }

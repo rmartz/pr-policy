@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Design decisions
-description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
+description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head, why a stale UAT sign-off is removed, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
 tags: [pr-policy, design, decisions]
 ---
 
@@ -28,7 +28,9 @@ trust grant than reporting. Reading a UAT label to gate the merge is not; see
 labels it owns outright, `CI approval needed` and
 [`UAT needed`](#pr-policy-labels-prs-waiting-for-uat), and its own
 [auto-merge arm marker](#auto-merge-is-bound-to-the-change-it-was-armed-on)
-comment.
+comment. The one exception is that it
+[removes a stale UAT sign-off](#a-stale-uat-sign-off-is-removed); it never
+applies one.
 
 ### Title rules block; they never rename
 
@@ -257,7 +259,8 @@ workflow change to `ci` would suppress its release, and requiring
 pr-policy enforces the hard gates a PR must pass before it merges
 (rmartz/pr-policy#13). An armed PR waits on the required `pr-policy` check until
 every gate is satisfied, so the UAT gate is a check that
-[holds by default](checks/uat.md). It never writes a UAT sign-off label.
+[holds by default](checks/uat.md). It never applies a UAT sign-off label, and
+removes one only when it is [stale](#a-stale-uat-sign-off-is-removed).
 
 Static rules **only exempt** a PR from UAT, never require it. Requiring UAT is
 a judgment the session driving the PR makes and expresses through the labels.
@@ -440,6 +443,39 @@ records (the force-push event and the head's earliest check suite), never a
 commit date. Like who applied a label, when they applied it is a fact about the
 label on the PR now, so the rule stays inside "content, not history". See
 [checks/uat.md](checks/uat.md#sign-offs-are-bound-to-the-head).
+
+### A stale UAT sign-off is removed
+
+A [head-bound sign-off](#uat-sign-offs-dont-survive-a-new-head) applied before
+the current head was pushed doesn't count, but it stayed on the PR. Adding a
+label the PR already has records no `labeled` event, so to sign off again a
+person first had to notice the label was stale, remove it, then apply it again.
+merge-safety makes every PR catch up with `main`, so that happened on every
+update.
+
+So the `uat` check removes a stale `UAT passed` or `no UAT needed`, and the
+person only applies it again. Both labels share the same binding, so both are
+removed the same way. It stays inside "read-only" in the way that matters: the
+package never applies a sign-off, so it can only take away a pass, never grant
+one, and the label it removes already counts for nothing. It is a `feat`: no
+consumer changes code or config (removing a label needs the
+`pull-requests: write` callers already grant for `CI approval needed`).
+
+It must never undo a sign-off that covers the current head, so it removes a
+label only when that is certain:
+
+- Both times are known and the label was applied **strictly** before the push.
+  An unknown time, an unparseable one, or the same second keeps the label, with
+  the old "remove it and apply it again" finding.
+- Just before removing it, the caller re-reads the label events. The label comes
+  off only while the `labeled` event the check judged is still its latest, so a
+  person re-applying it while the run was in flight keeps their label. A failed
+  re-read removes nothing; the next run retries.
+
+Removing the label fires `unlabeled`, which re-runs pr-policy. That run finds no
+stale label, so it removes nothing: there is no loop. A stale label on a PR that
+[needs no UAT](checks/uat.md#trivial-prs) is left alone, because the gate never
+reads it. See [checks/uat.md](checks/uat.md#a-stale-sign-off-is-removed).
 
 ### pr-policy labels PRs waiting for UAT
 

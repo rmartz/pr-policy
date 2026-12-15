@@ -3,10 +3,11 @@
  * the PR's `labeled` events and takes the actor of the latest one per label
  * (re-applying a label replaces who applied it), then looks up that user's
  * repository role. Nothing is read unless a sign-off label is present. The trust
- * judgment itself is pure, in src/sign-off.ts.
+ * judgment itself is pure, in src/sign-off.ts. It also removes a stale UAT
+ * sign-off the `uat` check found, after re-checking it wasn't re-applied.
  */
 import { SIGN_OFF_LABELS } from '../contract.js';
-import type { RepoPermission, SignOff } from '../policy.js';
+import type { RepoPermission, SignOff, StaleSignOff } from '../policy.js';
 import { isRepoPermission } from '../sign-off.js';
 import type { PullRequestTarget } from './pull-request.js';
 import { clientOf } from './client.js';
@@ -83,4 +84,32 @@ export async function gatherSignOffs(
       return { label, appliedBy: { login: event.login, type, permission }, appliedAt: event.at };
     }),
   );
+}
+
+/**
+ * Remove the stale sign-offs the `uat` check planned. Each label comes off only
+ * while the `labeled` event the check judged is still its latest: if a person
+ * applied it again after the facts were read, that application covers the
+ * current head and is kept. A failed re-read removes nothing, so the next run
+ * retries rather than risk undoing a fresh sign-off. Removing a label already
+ * gone is a no-op, so a re-run (the `unlabeled` event this fires) is safe.
+ */
+export async function removeStaleSignOffs(
+  target: PullRequestTarget,
+  stale: readonly StaleSignOff[],
+): Promise<void> {
+  if (stale.length === 0) return;
+  let events: LabelEvent[];
+  try {
+    events = await listLabelEvents(target);
+  } catch {
+    return;
+  }
+  const latest = new Map<string, string>();
+  for (const event of events) latest.set(event.label, event.at);
+  const client = clientOf(target);
+  for (const { label, appliedAt } of stale) {
+    if (latest.get(label) !== appliedAt) continue;
+    await client.removeLabel(target.repo, target.pr, label);
+  }
 }

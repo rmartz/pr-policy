@@ -138,25 +138,47 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     expect(findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
     expect(findings[1]?.message).toContain(`\`${label}\` doesn't count`);
     expect(findings[1]?.message).toContain('before the current head was pushed');
-    expect(findings[1]?.message).toContain('remove the label and apply it again');
+    expect(findings[1]?.message).toContain('pr-policy removes it. Apply it again');
   });
 
-  it('holds when applied in the same instant as the push', () => {
-    expect(effects(appliedAt(label, PUSHED_AT))).toEqual(['hold', 'info']);
+  it('removes a sign-off applied before the head was pushed, and says only to apply it again', () => {
+    const result = decideUat(appliedAt(label, BEFORE_PUSH));
+    expect(result.staleSignOffs).toEqual([{ label, appliedAt: BEFORE_PUSH }]);
+    const lead = result.findings[0]?.message ?? '';
+    expect(lead).toContain(`\`${label}\` predated the current head, so pr-policy removed it`);
+    expect(lead).not.toContain('remove the label');
+    expect(lead).not.toContain('re-apply');
   });
 
-  it('holds when the push time is unknown', () => {
-    const { findings } = decideUat(appliedAt(label, AFTER_PUSH, null));
-    expect(findings[1]?.message).toContain('the time the current head was pushed is unknown');
+  it('keeps a sign-off applied after the head was pushed', () => {
+    expect(decideUat(appliedAt(label, AFTER_PUSH)).staleSignOffs).toBeUndefined();
   });
 
-  it('holds when the time it was applied is unknown', () => {
-    const { findings } = decideUat(appliedAt(label, undefined));
-    expect(findings[1]?.message).toContain('the time it was applied is unknown');
+  it('holds, but keeps the label, when applied in the same instant as the push', () => {
+    const result = decideUat(appliedAt(label, PUSHED_AT));
+    expect(result.findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
+    expect(result.findings[1]?.message).toContain('remove the label and apply it again');
+    expect(result.staleSignOffs).toBeUndefined();
   });
 
-  it('holds when the applied time does not parse', () => {
-    expect(effects(appliedAt(label, 'yesterday'))).toEqual(['hold', 'info']);
+  it('holds, but keeps the label, when the push time is unknown', () => {
+    const result = decideUat(appliedAt(label, AFTER_PUSH, null));
+    expect(result.findings[1]?.message).toContain(
+      'the time the current head was pushed is unknown',
+    );
+    expect(result.staleSignOffs).toBeUndefined();
+  });
+
+  it('holds, but keeps the label, when the time it was applied is unknown', () => {
+    const result = decideUat(appliedAt(label, undefined));
+    expect(result.findings[1]?.message).toContain('the time it was applied is unknown');
+    expect(result.staleSignOffs).toBeUndefined();
+  });
+
+  it('holds, but keeps the label, when the applied time does not parse', () => {
+    const result = decideUat(appliedAt(label, 'yesterday'));
+    expect(result.findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
+    expect(result.staleSignOffs).toBeUndefined();
   });
 });
 
@@ -173,12 +195,13 @@ describe('decideUat — stale and current sign-offs together', () => {
       ],
       headPushedAt: PUSHED_AT,
     });
-    const { findings } = decideUat(facts);
+    const { findings, staleSignOffs } = decideUat(facts);
     expect(findings.map((finding) => finding.effect)).toEqual(['info']);
     expect(findings[0]?.message).toContain(`\`${current}\``);
+    expect(staleSignOffs).toEqual([{ label: stale, appliedAt: BEFORE_PUSH }]);
   });
 
-  it('holds when both are stale, and says why for each', () => {
+  it('holds when both are stale, says why for each, and removes both', () => {
     const facts = pr({
       labels: ['UAT passed', 'no UAT needed'],
       signOffs: [
@@ -187,7 +210,33 @@ describe('decideUat — stale and current sign-offs together', () => {
       ],
       headPushedAt: PUSHED_AT,
     });
-    expect(effects(facts)).toEqual(['hold', 'info', 'info']);
+    const { findings, staleSignOffs } = decideUat(facts);
+    expect(findings.map((finding) => finding.effect)).toEqual(['hold', 'info', 'info']);
+    expect(findings[0]?.message).toContain('pr-policy removed them');
+    expect(staleSignOffs).toEqual([
+      { label: 'UAT passed', appliedAt: BEFORE_PUSH },
+      { label: 'no UAT needed', appliedAt: BEFORE_PUSH },
+    ]);
+  });
+
+  it('removes nothing when no sign-off is on the PR', () => {
+    const result = decideUat(pr({ headPushedAt: PUSHED_AT }));
+    expect(result.staleSignOffs).toBeUndefined();
+    expect(result.findings[0]?.message).toContain('Apply `UAT passed`');
+  });
+
+  it('never removes a stale sign-off from a PR that needs no UAT', () => {
+    const facts = { ...appliedAt('UAT passed', BEFORE_PUSH), changedFiles: ['docs/a.md'] };
+    expect(decideUat(facts).staleSignOffs).toBeUndefined();
+  });
+
+  it('never plans to remove `CI change approved`', () => {
+    const facts = pr({
+      labels: ['CI change approved'],
+      signOffs: [{ label: 'CI change approved', appliedBy: MAINTAINER, appliedAt: BEFORE_PUSH }],
+      headPushedAt: PUSHED_AT,
+    });
+    expect(decideUat(facts).staleSignOffs).toBeUndefined();
   });
 
   it('no longer reads the retired `tested` alias', () => {
