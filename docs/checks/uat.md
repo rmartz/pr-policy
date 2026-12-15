@@ -202,7 +202,10 @@ It removes a label only when it certainly predates the head:
   suite can be created after the push. A commit can't be pushed before it was
   committed, so the head commit's committer date (`headCommittedAt`) bounds the
   push from below. The pusher writes that date, so it never decides whether a
-  sign-off counts; backdating it only means fewer removals. An unknown,
+  sign-off counts; backdating it only means fewer removals. A date after the
+  push time is forward-dated or skewed, so it reads as unknown. A
+  forward-dated commit whose check suite was also created late can still slip
+  through; the cost is applying the label once more. An unknown,
   unparseable, or tied time keeps the label, and the finding asks for it to be
   removed and applied again by hand. So does a label applied between the commit
   and its push, which is rare: a merge from `main` through GitHub is committed
@@ -212,10 +215,13 @@ It removes a label only when it certainly predates the head:
   while the `labeled` event the check judged is still its latest. A failed
   re-read removes nothing.
 
-The status is worded so it stays true if the removal is skipped or fails. The
-`info` finding adds: if the label is still on the PR, remove it first. A
-skipped removal is retried on the PR's next run (a push, or a label change by
-a person).
+The status says the label "is being removed", which a skipped removal leaves
+untrue. The `info` finding covers that case (if the label is still on the PR,
+remove it first), and a failed re-read logs a warning in the run. A skipped
+removal is retried on the PR's next run (a push, or a label change by a
+person). The re-read and the removal aren't atomic: a person who removes the
+label and applies it again within those seconds can lose it, and applies it
+once more.
 
 There is no loop. With the default `GITHUB_TOKEN`, removing the label starts no
 workflow run, as GitHub never does for that token's events. With an App or

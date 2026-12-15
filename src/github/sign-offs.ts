@@ -105,6 +105,10 @@ export async function removeStaleSignOffs(
   try {
     events = await listLabelEvents(target);
   } catch {
+    const labels = stale.map(({ label }) => `\`${label}\``).join(', ');
+    console.warn(
+      `::warning::could not re-read the label events of ${target.repo}#${target.pr}, so the stale ${labels} was not removed; remove it and apply it again by hand.`,
+    );
     return;
   }
   const latest = new Map<string, string>();

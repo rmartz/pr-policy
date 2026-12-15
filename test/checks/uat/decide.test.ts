@@ -174,6 +174,12 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     expect(result.staleSignOffs).toBeUndefined();
   });
 
+  it('keeps the label when the head commit is dated after the push', () => {
+    // Forward-dated or skewed, so it bounds nothing.
+    const facts = { ...appliedAt(label, BEFORE_PUSH), headCommittedAt: '2026-10-01T13:00:00Z' };
+    expect(decideUat(facts).staleSignOffs).toBeUndefined();
+  });
+
   it('keeps the label when the head commit time is unknown', () => {
     const { headCommittedAt: _unknown, ...facts } = appliedAt(label, BEFORE_PUSH);
     expect(decideUat(facts).staleSignOffs).toBeUndefined();

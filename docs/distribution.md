@@ -64,10 +64,10 @@ implementations:
 
 The I/O functions (`gatherFacts`, `openPullRequestsAtHead`, `applyLabelEdits`,
 `postVerdict`) take a target whose optional `client` selects the transport.
+Without one they use `gh` in the target's `cwd`, so the CLI is unchanged.
 `applyLabelEdits` applies every edit the checks planned: the labels, the stale
 UAT sign-offs the `uat` check found (`staleSignOffs`, each removed only after
-re-reading the label events), and the auto-merge arm marker comment.
-Without one they use `gh` in the target's `cwd`, so the CLI is unchanged:
+re-reading the label events), and the auto-merge arm marker comment:
 
 ```ts
 const client = createFetchClient({ token: installationToken });
@@ -79,7 +79,10 @@ await postVerdict(target, headSha, evaluation);
 ```
 
 Both clients fail the same way. A read returns `null`, and a read the facts
-depend on throws rather than reading as "absent". The tests run every gatherer
+depend on throws rather than reading as "absent". The exceptions fail safe by
+reading as absent: a user's permission (`none`, which never passes a gate) and
+the head commit time (`headCommittedAt`, without which no stale sign-off is
+removed). The tests run every gatherer
 over both clients against the same raw API responses.
 
 A wrapper does a little more than `pr-policy evaluate`, and the library exports

@@ -320,12 +320,15 @@ describe.each(await transports())('applyLabelEdits over %s', (_name, makeClient)
     expect(github.writes).toEqual([]);
   });
 
-  it('removes nothing when the label events cannot be re-read', async () => {
+  it('removes nothing, and warns, when the label events cannot be re-read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await applyLabelEdits(
       { repo: 'o/r', pr: 7, client: makeClient() },
       evaluation([{ label: 'no UAT needed', appliedAt: STALE }]),
     );
     expect(github.writes).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('`no UAT needed` was not removed'));
+    warn.mockRestore();
   });
 
   it('reads nothing when there is no stale sign-off', async () => {

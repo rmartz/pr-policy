@@ -68,8 +68,13 @@ function staleness(
   const applied = Date.parse(appliedAt);
   // An unparseable time compares false, so it reads as stale but is kept.
   if (applied > Date.parse(pr.headPushedAt)) return undefined;
-  const committed = pr.headCommittedAt === undefined ? NaN : Date.parse(pr.headCommittedAt);
-  if (applied < Date.parse(pr.headPushedAt) && applied < committed) {
+
+  const pushed = Date.parse(pr.headPushedAt);
+  // A commit dated after its push is forward-dated or skewed, so it bounds
+  // nothing: read it as unknown and keep the label.
+  const dated = pr.headCommittedAt === undefined ? NaN : Date.parse(pr.headCommittedAt);
+  const committed = dated <= pushed ? dated : NaN;
+  if (applied < pushed && applied < committed) {
     return {
       reason:
         'it was applied before the current head was pushed, so pr-policy removes it. Apply it again once the current head has been tested; if it is still on the PR, remove it first',

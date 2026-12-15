@@ -470,13 +470,17 @@ label only when that is certain:
   gate (it only holds) but would remove a label applied to the new head. A
   commit can't be pushed before it was committed, so the committer date is a
   lower bound. The pusher can forge it, but backdating it only removes less,
-  and it never decides whether a sign-off counts. An unknown, unparseable, or
+  and it never decides whether a sign-off counts. A date after the push time
+  reads as unknown. Forward-dating combined with a late check suite can still
+  remove a fresh label; that is rare and costs one re-application. An unknown, unparseable, or
   tied time keeps the label, with the old "remove it and apply it again"
   finding.
 - Just before removing it, the caller re-reads the label events. The label comes
   off only while the `labeled` event the check judged is still its latest, so a
   person re-applying it while the run was in flight keeps their label. A failed
-  re-read removes nothing; the PR's next run retries.
+  re-read removes nothing and logs a warning; the PR's next run retries. The
+  re-read and the removal aren't atomic, so a re-application in the seconds
+  between them can still be lost.
 
 There is no loop. With the default `GITHUB_TOKEN` the removal starts no run at
 all; with another token it fires `unlabeled`, and that run finds no stale label
