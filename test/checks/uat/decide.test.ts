@@ -19,6 +19,8 @@ function pr(overrides: Partial<PullRequestFacts> = {}): PullRequestFacts {
 const PUSHED_AT = '2026-10-01T12:00:00Z';
 const AFTER_PUSH = '2026-10-01T12:30:00Z';
 const BEFORE_PUSH = '2026-10-01T11:30:00Z';
+/** The head commit's committer date: before the push, after `BEFORE_PUSH`. */
+const COMMITTED_AT = '2026-10-01T11:45:00Z';
 
 /**
  * A code PR carrying `label`, last applied by `appliedBy` (nobody when
@@ -125,7 +127,7 @@ const appliedAt = (
   pr({
     labels: [label],
     signOffs: [{ label, appliedBy: MAINTAINER, appliedAt: at }],
-    ...(headPushedAt === null ? {} : { headPushedAt }),
+    ...(headPushedAt === null ? {} : { headPushedAt, headCommittedAt: COMMITTED_AT }),
   });
 
 describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to the head', (label) => {
@@ -145,7 +147,8 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     const result = decideUat(appliedAt(label, BEFORE_PUSH));
     expect(result.staleSignOffs).toEqual([{ label, appliedAt: BEFORE_PUSH }]);
     const lead = result.findings[0]?.message ?? '';
-    expect(lead).toContain(`\`${label}\` predated the current head, so pr-policy removed it`);
+    expect(lead).toContain(`The stale \`${label}\` is being removed; apply it again`);
+    expect(lead.length).toBeLessThanOrEqual(140);
     expect(lead).not.toContain('remove the label');
     expect(lead).not.toContain('re-apply');
   });
@@ -159,6 +162,21 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     expect(result.findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
     expect(result.findings[1]?.message).toContain('remove the label and apply it again');
     expect(result.staleSignOffs).toBeUndefined();
+  });
+
+  it('keeps a label applied after the head was committed, since the push time may read late', () => {
+    // A check suite created after the push dates the push too late; the label
+    // may have been applied to the new head in between.
+    const facts = { ...appliedAt(label, BEFORE_PUSH), headCommittedAt: '2026-10-01T11:00:00Z' };
+    const result = decideUat(facts);
+    expect(result.findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
+    expect(result.findings[1]?.message).toContain('remove the label and apply it again');
+    expect(result.staleSignOffs).toBeUndefined();
+  });
+
+  it('keeps the label when the head commit time is unknown', () => {
+    const { headCommittedAt: _unknown, ...facts } = appliedAt(label, BEFORE_PUSH);
+    expect(decideUat(facts).staleSignOffs).toBeUndefined();
   });
 
   it('holds, but keeps the label, when the push time is unknown', () => {
@@ -194,6 +212,7 @@ describe('decideUat — stale and current sign-offs together', () => {
         { label: stale, appliedBy: MAINTAINER, appliedAt: BEFORE_PUSH },
       ],
       headPushedAt: PUSHED_AT,
+      headCommittedAt: COMMITTED_AT,
     });
     const { findings, staleSignOffs } = decideUat(facts);
     expect(findings.map((finding) => finding.effect)).toEqual(['info']);
@@ -209,10 +228,12 @@ describe('decideUat — stale and current sign-offs together', () => {
         { label: 'no UAT needed', appliedBy: MAINTAINER, appliedAt: BEFORE_PUSH },
       ],
       headPushedAt: PUSHED_AT,
+      headCommittedAt: COMMITTED_AT,
     });
     const { findings, staleSignOffs } = decideUat(facts);
     expect(findings.map((finding) => finding.effect)).toEqual(['hold', 'info', 'info']);
-    expect(findings[0]?.message).toContain('pr-policy removed them');
+    expect(findings[0]?.message).toContain('are being removed; apply one again');
+    expect(findings[0]?.message.length).toBeLessThanOrEqual(140);
     expect(staleSignOffs).toEqual([
       { label: 'UAT passed', appliedAt: BEFORE_PUSH },
       { label: 'no UAT needed', appliedAt: BEFORE_PUSH },

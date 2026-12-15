@@ -193,6 +193,16 @@ export interface PullRequestFacts {
    * counts.
    */
   headPushedAt?: string;
+  /**
+   * The head commit's committer date (ISO 8601). The pusher writes it, so it
+   * never decides whether a sign-off counts. It only narrows which stale
+   * sign-off the `uat` check removes: one applied before both this and
+   * `headPushedAt`. A commit can't be pushed before it was committed, and
+   * backdating it only means fewer removals, so it is a safe lower bound where
+   * `headPushedAt` (a check suite can be created late) is not. Absent, no
+   * sign-off is removed.
+   */
+  headCommittedAt?: string;
   /** The auto-merge request, present only while auto-merge is enabled. */
   autoMerge?: AutoMergeFacts;
 }

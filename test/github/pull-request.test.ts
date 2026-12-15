@@ -138,12 +138,25 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
     },
   );
 
+  it('gathers the head commit time, and leaves it absent when it cannot be read', async () => {
+    github.responses.set('repos/o/r/pulls/7', { ...PR, labels: [{ name: 'UAT passed' }] });
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    github.responses.set('repos/o/r/issues/7/events', []);
+    github.responses.set('repos/o/r/commits/head1/check-suites', { check_suites: [] });
+    expect((await gatherFacts(target())).facts.headCommittedAt).toBeUndefined();
+    github.responses.set('repos/o/r/git/commits/head1', {
+      committer: { date: '2026-10-01T11:59:00Z' },
+    });
+    expect((await gatherFacts(target())).facts.headCommittedAt).toBe('2026-10-01T11:59:00Z');
+  });
+
   it('skips the push-time reads when no head-bound sign-off is on the PR', async () => {
     github.responses.set('repos/o/r/pulls/7', { ...PR, labels: [{ name: 'contained break' }] });
     github.responses.set('repos/o/r/pulls/7/files', []);
     github.responses.set('repos/o/r/issues/7/events', []);
     const { facts } = await gatherFacts(target());
     expect(facts.headPushedAt).toBeUndefined();
+    expect(facts.headCommittedAt).toBeUndefined();
   });
 
   it('gathers a person-enabled auto-merge, with the head push time it arms against', async () => {

@@ -30,10 +30,12 @@ describe('parseFacts', () => {
       changedFiles: [],
       signOffs: [{ label: 'UAT passed', appliedAt: '2026-10-01T13:00:00Z' }],
       headPushedAt: '2026-10-01T12:00:00Z',
+      headCommittedAt: '2026-10-01T11:59:00Z',
     });
     const facts = parseFacts(raw);
     expect(facts.signOffs[0]?.appliedAt).toBe('2026-10-01T13:00:00Z');
     expect(facts.headPushedAt).toBe('2026-10-01T12:00:00Z');
+    expect(facts.headCommittedAt).toBe('2026-10-01T11:59:00Z');
   });
 
   it('leaves the head push time absent when the document has none', () => {
@@ -170,6 +172,11 @@ describe('parseFacts', () => {
       'a non-string head push time',
       '{"title":"t","labels":[],"changedFiles":[],"headPushedAt":1}',
       'facts.headPushedAt must be a string',
+    ],
+    [
+      'a non-string head commit time',
+      '{"title":"t","labels":[],"changedFiles":[],"headCommittedAt":1}',
+      'facts.headCommittedAt must be a string',
     ],
   ])('rejects %s', (_case, raw, message) => {
     expect(() => parseFacts(raw)).toThrow(message);

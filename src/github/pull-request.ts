@@ -13,7 +13,7 @@ import { clientOf } from './client.js';
 import type { FileChange, OpenPullRequest, PullRequestBase, PullRequestFacts } from '../policy.js';
 import { applyAutoMergeArm, gatherAutoMerge } from './auto-merge.js';
 import type { AutoMergeApi } from './auto-merge.js';
-import { gatherHeadPushedAt } from './head-push.js';
+import { gatherHeadCommittedAt, gatherHeadPushedAt } from './head-push.js';
 import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
 
 export interface PullRequestTarget extends ClientTarget {
@@ -151,6 +151,8 @@ export async function gatherFacts(
   if (HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
     const pushedAt = await gatherHeadPushedAt(target, headSha);
     if (pushedAt !== undefined) facts.headPushedAt = pushedAt;
+    const committedAt = await gatherHeadCommittedAt(target, headSha);
+    if (committedAt !== undefined) facts.headCommittedAt = committedAt;
   }
   return { facts, headSha };
 }

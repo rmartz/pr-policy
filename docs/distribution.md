@@ -64,8 +64,9 @@ implementations:
 
 The I/O functions (`gatherFacts`, `openPullRequestsAtHead`, `applyLabelEdits`,
 `postVerdict`) take a target whose optional `client` selects the transport.
-`applyLabelEdits` applies every edit the checks planned: the labels, and the
-auto-merge arm marker comment.
+`applyLabelEdits` applies every edit the checks planned: the labels, the stale
+UAT sign-offs the `uat` check found (`staleSignOffs`, each removed only after
+re-reading the label events), and the auto-merge arm marker comment.
 Without one they use `gh` in the target's `cwd`, so the CLI is unchanged:
 
 ```ts

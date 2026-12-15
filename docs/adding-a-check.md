@@ -9,7 +9,9 @@ tags: [pr-policy, checks, contributing]
 
 A check is a `PolicyCheck` (`src/policy.ts`): a `name` and an async `evaluate`
 that turns `PullRequestFacts` into a `CheckResult`: findings, plus edits to any
-label the check owns outright. [ci-change](checks/ci-change.md) is the reference
+label the check owns outright. Its `staleSignOffs` field is reserved for the
+[uat](checks/uat.md#a-stale-sign-off-is-removed) check; no other check lists a
+label it doesn't own. [ci-change](checks/ci-change.md) is the reference
 implementation.
 
 ## Before you start

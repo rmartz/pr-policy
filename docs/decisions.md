@@ -464,16 +464,24 @@ consumer changes code or config (removing a label needs the
 It must never undo a sign-off that covers the current head, so it removes a
 label only when that is certain:
 
-- Both times are known and the label was applied **strictly** before the push.
-  An unknown time, an unparseable one, or the same second keeps the label, with
-  the old "remove it and apply it again" finding.
+- The label was applied **strictly** before both the push time and the head
+  commit's committer date. The push time is an upper bound only: it can read
+  late when a check suite is created after the push, which is harmless for the
+  gate (it only holds) but would remove a label applied to the new head. A
+  commit can't be pushed before it was committed, so the committer date is a
+  lower bound. The pusher can forge it, but backdating it only removes less,
+  and it never decides whether a sign-off counts. An unknown, unparseable, or
+  tied time keeps the label, with the old "remove it and apply it again"
+  finding.
 - Just before removing it, the caller re-reads the label events. The label comes
   off only while the `labeled` event the check judged is still its latest, so a
   person re-applying it while the run was in flight keeps their label. A failed
-  re-read removes nothing; the next run retries.
+  re-read removes nothing; the PR's next run retries.
 
-Removing the label fires `unlabeled`, which re-runs pr-policy. That run finds no
-stale label, so it removes nothing: there is no loop. A stale label on a PR that
+There is no loop. With the default `GITHUB_TOKEN` the removal starts no run at
+all; with another token it fires `unlabeled`, and that run finds no stale label
+and removes nothing. The status is worded to stay true if the removal is
+skipped. A stale label on a PR that
 [needs no UAT](checks/uat.md#trivial-prs) is left alone, because the gate never
 reads it. See [checks/uat.md](checks/uat.md#a-stale-sign-off-is-removed).
 

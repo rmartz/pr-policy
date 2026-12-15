@@ -45,10 +45,13 @@ function hold(message: string): Finding {
 
 /**
  * Why a head-bound sign-off on the PR doesn't cover the current head, if it
- * doesn't. `removeAt` is set only when both times are known and the label was
- * applied strictly before the push: then it predates the head for certain, and
- * the check removes it. An unknown or same-second time keeps the label, so the
- * check never removes one that may have been applied to the current head.
+ * doesn't. `removeAt` is set only when the label certainly predates the head:
+ * applied strictly before the push time and before the head commit's committer
+ * date. The push time can read late (a check suite created after the push),
+ * and a commit can't be pushed before it was committed, so the committer date
+ * bounds it from below. Then the check removes the label. Any unknown,
+ * unparseable, or tied time keeps it, so the check never removes one that may
+ * have been applied to the current head.
  */
 function staleness(
   pr: PullRequestFacts,
@@ -63,13 +66,13 @@ function staleness(
   const appliedAt = pr.signOffs.find((signOff) => signOff.label === label)?.appliedAt;
   if (appliedAt === undefined) return { reason: 'the time it was applied is unknown' };
   const applied = Date.parse(appliedAt);
-  const pushed = Date.parse(pr.headPushedAt);
   // An unparseable time compares false, so it reads as stale but is kept.
-  if (applied > pushed) return undefined;
-  if (applied < pushed) {
+  if (applied > Date.parse(pr.headPushedAt)) return undefined;
+  const committed = pr.headCommittedAt === undefined ? NaN : Date.parse(pr.headCommittedAt);
+  if (applied < Date.parse(pr.headPushedAt) && applied < committed) {
     return {
       reason:
-        'it was applied before the current head was pushed, so pr-policy removes it. Apply it again once the current head has been tested',
+        'it was applied before the current head was pushed, so pr-policy removes it. Apply it again once the current head has been tested; if it is still on the PR, remove it first',
       removeAt: appliedAt,
     };
   }
@@ -164,15 +167,16 @@ function signOffFindings(pr: PullRequestFacts): Gate {
 }
 
 /**
- * The hold message, which leads the `uat` status. When a stale sign-off is
- * being removed it says so, so the person knows applying it again is all
- * that's left.
+ * The hold message, which leads the `uat` status (at most 140 characters, the
+ * Statuses API limit). When a stale sign-off is being removed it says so, so
+ * the person knows applying it again is all that's left. It is worded so it
+ * stays true if the removal is skipped; the `info` finding says what to do then.
  */
 function waitingMessage(removed: readonly StaleSignOff[]): string {
   if (removed.length > 0) {
     const labels = removed.map(({ label }) => `\`${label}\``).join(' and ');
-    const again = removed.length > 1 ? 'the one that applies' : 'it';
-    return `Waiting for UAT. ${labels} predated the current head, so pr-policy removed ${removed.length > 1 ? 'them' : 'it'}. Apply ${again} again once the current head has been tested.`;
+    const again = removed.length > 1 ? 'one' : 'it';
+    return `Waiting for UAT. The stale ${labels} ${removed.length > 1 ? 'are' : 'is'} being removed; apply ${again} again once the current head is tested.`;
   }
   return `Waiting for UAT. Apply \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`;
 }

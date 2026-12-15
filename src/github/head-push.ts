@@ -8,8 +8,11 @@
  *   when the commit is first pushed.
  *
  * The later of the two is the push time. Neither can be later than the real
- * push, except a check suite created late, which only makes a sign-off look
- * staler. The `uat` check reads it to bind `UAT passed` and `no UAT needed` to the head.
+ * push, except a check suite created late, which makes a sign-off look staler.
+ * That is safe for the gate (it only holds), but not for removing the label, so
+ * the `uat` check removes a stale sign-off only when it also predates the head
+ * commit's committer date (`gatherHeadCommittedAt`), a lower bound on the push.
+ * The `uat` check reads both to bind `UAT passed` and `no UAT needed` to the head.
  */
 import type { PullRequestTarget } from './pull-request.js';
 import { clientOf } from './client.js';
@@ -56,4 +59,19 @@ export async function gatherHeadPushedAt(
   if (suites.length > 0) candidates.push(Math.min(...suites));
   if (candidates.length === 0) return undefined;
   return new Date(Math.max(...candidates)).toISOString();
+}
+
+/**
+ * The head commit's committer date, or `undefined` when it can't be read. The
+ * pusher writes it, so it is only a lower bound for removing a stale sign-off,
+ * never a reason a sign-off counts. A failed read removes nothing.
+ */
+export async function gatherHeadCommittedAt(
+  target: PullRequestTarget,
+  headSha: string,
+): Promise<string | undefined> {
+  const out = await clientOf(target).getJson(`repos/${target.repo}/git/commits/${headSha}`);
+  if (out === null) return undefined;
+  const date = (out as { committer?: { date?: unknown } }).committer?.date;
+  return typeof date === 'string' ? date : undefined;
 }

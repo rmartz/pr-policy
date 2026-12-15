@@ -155,8 +155,9 @@ again, including a clean rebase. A push after the sign-off re-holds the gate
 until whoever tests re-applies the label. Why is in
 [decisions.md](../decisions.md#uat-sign-offs-dont-survive-a-new-head).
 
-The check compares two times GitHub records, never a commit date, which the
-pusher writes and can forge:
+Whether a sign-off counts compares two times GitHub records, never a commit
+date, which the pusher writes and can forge. (The commit date only narrows
+which stale sign-off is [removed](#a-stale-sign-off-is-removed).)
 
 - **Applied at:** the time of the label's latest `labeled` event, the same event
   the [actor check](#who-can-sign-off) reads. Only removing the label and
@@ -179,7 +180,8 @@ by its event.
 
 The push time is read only while a sign-off is on the PR. A caller passing a
 facts document sets `headPushedAt` and each sign-off's `appliedAt`; without
-them, neither sign-off counts.
+them, neither sign-off counts. Without `headCommittedAt`, no stale sign-off is
+removed.
 
 PRs that [need no UAT](#trivial-prs), Dependabot's included, carry no sign-off,
 so the binding never touches them.
@@ -188,25 +190,40 @@ so the binding never touches them.
 
 When a `UAT passed` or `no UAT needed` was applied before the current head was
 pushed, the check removes it, so the person only applies it again once the
-current head is tested. The `uat` status says so: "`UAT passed` predated the
-current head, so pr-policy removed it. Apply it again…". A stale sign-off
-beside a current one comes off too; the current one still passes the gate.
+current head is tested. The `uat` status says so: "The stale `UAT passed` is
+being removed; apply it again once the current head is tested." A stale
+sign-off beside a current one comes off too; the current one still passes the
+gate.
 
 It removes a label only when it certainly predates the head:
 
-- **Both times are known, and the label is strictly older.** An unknown or
-  unparseable time, or one in the same second as the push, keeps the label, and
-  the finding asks for it to be removed and applied again by hand.
+- **It is strictly older than the push and the head commit.** The
+  [push time](#sign-offs-are-bound-to-the-head) can read late, because a check
+  suite can be created after the push. A commit can't be pushed before it was
+  committed, so the head commit's committer date (`headCommittedAt`) bounds the
+  push from below. The pusher writes that date, so it never decides whether a
+  sign-off counts; backdating it only means fewer removals. An unknown,
+  unparseable, or tied time keeps the label, and the finding asks for it to be
+  removed and applied again by hand. So does a label applied between the commit
+  and its push, which is rare: a merge from `main` through GitHub is committed
+  as it is pushed.
 - **It wasn't applied again meanwhile.** Just before removing it, the caller
   (`applyLabelEdits`) re-reads the PR's label events and removes the label only
   while the `labeled` event the check judged is still its latest. A failed
   re-read removes nothing.
 
-The removal fires `unlabeled`, which re-runs pr-policy; that run finds no stale
-label and removes nothing. A PR that [needs no UAT](#trivial-prs) never has its
-sign-offs read, so a stale one stays. It uses the same `pull-requests: write`
-as `CI approval needed`, so callers need no new permission. A library caller
-gets the plan as the evaluation's `staleSignOffs`. Why is in
+The status is worded so it stays true if the removal is skipped or fails. The
+`info` finding adds: if the label is still on the PR, remove it first. A
+skipped removal is retried on the PR's next run (a push, or a label change by
+a person).
+
+There is no loop. With the default `GITHUB_TOKEN`, removing the label starts no
+workflow run, as GitHub never does for that token's events. With an App or
+personal token it fires `unlabeled`, and that run finds no stale label and
+removes nothing. A PR that [needs no UAT](#trivial-prs) never has its sign-offs
+read, so a stale one stays. It uses the same `pull-requests: write` as
+`CI approval needed`, so callers need no new permission. A library caller gets
+the plan as the evaluation's `staleSignOffs`. Why is in
 [decisions.md](../decisions.md#a-stale-uat-sign-off-is-removed).
 
 ## `UAT needed` marks PRs waiting for a sign-off

@@ -90,9 +90,11 @@ export async function gatherSignOffs(
  * Remove the stale sign-offs the `uat` check planned. Each label comes off only
  * while the `labeled` event the check judged is still its latest: if a person
  * applied it again after the facts were read, that application covers the
- * current head and is kept. A failed re-read removes nothing, so the next run
- * retries rather than risk undoing a fresh sign-off. Removing a label already
- * gone is a no-op, so a re-run (the `unlabeled` event this fires) is safe.
+ * current head and is kept. A failed re-read removes nothing, so the PR's next
+ * run retries rather than risk undoing a fresh sign-off. Removing a label
+ * already gone is a no-op, so a re-run is safe. (With the default
+ * `GITHUB_TOKEN` the removal starts no run; with another token its `unlabeled`
+ * run finds nothing stale.)
  */
 export async function removeStaleSignOffs(
   target: PullRequestTarget,
