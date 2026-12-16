@@ -9,13 +9,8 @@
  *
  * Applies only to PRs opened by `dependabot[bot]`. See docs/checks/dependabot.md.
  */
-import type {
-  CheckResult,
-  FileChange,
-  Finding,
-  PolicyCheck,
-  PullRequestFacts,
-} from '../../policy.js';
+import type { FileChange, Finding, PullRequestFacts } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
 import { diffWorkflow } from './actions.js';
 import { parseClaims, titlePackage, type Claim } from './claims.js';
 import { diffManifest, manifestKey, specMentions } from './manifests.js';
@@ -96,7 +91,7 @@ function workflowProblems(change: FileChange, claims: readonly Claim[]): string[
 }
 
 /** Every way this Dependabot PR's content departs from its claimed updates. */
-export function decideDependabot(pr: PullRequestFacts): CheckResult {
+export function decideDependabot(pr: PullRequestFacts): BuiltInCheckResult {
   if (pr.author?.login !== DEPENDABOT_LOGIN) return { findings: [] };
 
   const claims = parseClaims(pr.body ?? '');
@@ -140,7 +135,7 @@ export function decideDependabot(pr: PullRequestFacts): CheckResult {
   return { findings };
 }
 
-export const dependabotCheck: PolicyCheck = {
+export const dependabotCheck: BuiltInCheck = {
   name: DEPENDABOT_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideDependabot(pr),
 };

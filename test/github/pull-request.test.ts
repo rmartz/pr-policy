@@ -331,6 +331,16 @@ describe.each(await transports())('applyLabelEdits over %s', (_name, makeClient)
     warn.mockRestore();
   });
 
+  it('never removes a label that is not a UAT sign-off, whatever a check lists', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [labeled('CI change approved', STALE)]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'CI change approved', appliedAt: STALE }]),
+    );
+    expect(github.reads).toEqual([]);
+    expect(github.writes).toEqual([]);
+  });
+
   it('reads nothing when there is no stale sign-off', async () => {
     await applyLabelEdits({ repo: 'o/r', pr: 7, client: makeClient() }, evaluation([]));
     expect(github.reads).toEqual([]);

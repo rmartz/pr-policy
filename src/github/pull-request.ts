@@ -191,7 +191,12 @@ export async function applyLabelEdits(
   for (const label of evaluation.labelsToRemove) {
     await client.removeLabel(target.repo, target.pr, label);
   }
-  await removeStaleSignOffs({ ...target, client }, evaluation.staleSignOffs ?? []);
+  // A hosted caller's own check can list any label here; only a UAT sign-off
+  // is ever removed.
+  const stale = (evaluation.staleSignOffs ?? []).filter(({ label }) =>
+    HEAD_BOUND_SIGN_OFFS.some((bound) => bound === label),
+  );
+  await removeStaleSignOffs({ ...target, client }, stale);
   if (evaluation.autoMergeArm !== undefined) {
     await applyAutoMergeArm({ ...target, client }, evaluation.autoMergeArm);
   }

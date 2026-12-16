@@ -7,12 +7,12 @@ tags: [pr-policy, checks, contributing]
 
 # Adding a policy check
 
-A check is a `PolicyCheck` (`src/policy.ts`): a `name` and an async `evaluate`
-that turns `PullRequestFacts` into a `CheckResult`: findings, plus edits to any
-label the check owns outright. Its `staleSignOffs` field is reserved for the
-[uat](checks/uat.md#a-stale-sign-off-is-removed) check; no other check lists a
-label it doesn't own. [ci-change](checks/ci-change.md) is the reference
-implementation.
+A check is a `BuiltInCheck` (`src/checks/built-in.ts`): a `name` and an async
+`evaluate` that turns `PullRequestFacts` into a `BuiltInCheckResult`: findings,
+plus edits to any label the package owns outright, which its type limits to
+`OwnedLabel`. Its `staleSignOffs` field is reserved for the
+[uat](checks/uat.md#a-stale-sign-off-is-removed) check and typed to the UAT
+sign-offs. [ci-change](checks/ci-change.md) is the reference implementation.
 
 ## Before you start
 

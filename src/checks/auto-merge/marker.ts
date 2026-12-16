@@ -9,7 +9,7 @@
  * neither can forge the record.
  */
 
-import { AUTO_MERGE_ARM_MARKER } from '../../contract.js';
+import { AUTO_MERGE_ARM_MARKER, PR_POLICY_CHECK_NAME } from '../../contract.js';
 
 const MARKER = new RegExp(`^<!-- ${AUTO_MERGE_ARM_MARKER} ([0-9a-f]{40}) -->`);
 
@@ -18,7 +18,7 @@ export function markerBody(sha: string): string {
   return [
     `<!-- ${AUTO_MERGE_ARM_MARKER} ${sha} -->`,
     `**pr-policy** recorded \`${sha.slice(0, 7)}\` as the head auto-merge was armed on.`,
-    'If the change moves past a clean branch update or rebase, `pr-policy` fails until',
+    `If the change moves past a clean branch update or rebase, \`${PR_POLICY_CHECK_NAME}\` fails until`,
     'it is re-reviewed and auto-merge is disabled and re-enabled.',
   ].join('\n');
 }

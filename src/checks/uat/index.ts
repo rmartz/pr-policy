@@ -12,13 +12,13 @@
  * while the gate holds a ready PR, off otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
+import type { Finding, PullRequestFacts } from '../../policy.js';
 import type {
-  CheckResult,
-  Finding,
-  PolicyCheck,
-  PullRequestFacts,
-  StaleSignOff,
-} from '../../policy.js';
+  BuiltInCheck,
+  BuiltInCheckResult,
+  HeadBoundSignOff,
+  StaleHeadBoundSignOff,
+} from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
 import { trivialCategories } from './trivial.js';
@@ -33,7 +33,14 @@ const PASSING_LABELS = [UAT_PASSED_LABEL, NO_UAT_NEEDED_LABEL];
  * says a person tested this code; `no UAT needed` says the session tested it
  * itself. Either way a new head needs testing again, even after a clean rebase.
  */
-export const HEAD_BOUND_SIGN_OFFS = [UAT_PASSED_LABEL, NO_UAT_NEEDED_LABEL];
+export const HEAD_BOUND_SIGN_OFFS: readonly HeadBoundSignOff[] = [
+  UAT_PASSED_LABEL,
+  NO_UAT_NEEDED_LABEL,
+];
+
+function isHeadBound(label: string): label is HeadBoundSignOff {
+  return HEAD_BOUND_SIGN_OFFS.some((bound) => bound === label);
+}
 
 function info(message: string): Finding {
   return { check: UAT_CHECK, message, effect: 'info' };
@@ -57,7 +64,7 @@ function staleness(
   pr: PullRequestFacts,
   label: string,
 ): { reason: string; removeAt?: string } | undefined {
-  if (!HEAD_BOUND_SIGN_OFFS.includes(label)) return undefined;
+  if (!isHeadBound(label)) return undefined;
   if (pr.headPushedAt === undefined) {
     return {
       reason: 'the time the current head was pushed is unknown, so it may predate the head',
@@ -95,8 +102,8 @@ function staleness(
 function withNeededLabel(
   pr: PullRequestFacts,
   findings: Finding[],
-  staleSignOffs: StaleSignOff[],
-): CheckResult {
+  staleSignOffs: StaleHeadBoundSignOff[],
+): BuiltInCheckResult {
   const waiting = findings.some((finding) => finding.effect === 'hold') && pr.draft !== true;
   const flagged = pr.labels.includes(UAT_NEEDED_LABEL);
   return {
@@ -108,7 +115,7 @@ function withNeededLabel(
 }
 
 /** Decide the gate, and reconcile the `UAT needed` label with it. */
-export function decideUat(pr: PullRequestFacts): CheckResult {
+export function decideUat(pr: PullRequestFacts): BuiltInCheckResult {
   const { findings, staleSignOffs } = gateFindings(pr);
   return withNeededLabel(pr, findings, staleSignOffs);
 }
@@ -116,7 +123,7 @@ export function decideUat(pr: PullRequestFacts): CheckResult {
 interface Gate {
   findings: Finding[];
   /** Stale sign-offs to remove; only a PR that needs UAT has any. */
-  staleSignOffs: StaleSignOff[];
+  staleSignOffs: StaleHeadBoundSignOff[];
 }
 
 /** The gate: trivial paths and `refactor` exempt; else a trusted, current sign-off. */
@@ -152,7 +159,7 @@ function signOffFindings(pr: PullRequestFacts): Gate {
     return found === undefined ? [] : [{ label, ...found }];
   });
   const staleSignOffs = stale.flatMap(({ label, removeAt }) =>
-    removeAt === undefined ? [] : [{ label, appliedAt: removeAt }],
+    removeAt === undefined || !isHeadBound(label) ? [] : [{ label, appliedAt: removeAt }],
   );
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);
@@ -177,7 +184,7 @@ function signOffFindings(pr: PullRequestFacts): Gate {
  * the person knows applying it again is all that's left. It is worded so it
  * stays true if the removal is skipped; the `info` finding says what to do then.
  */
-function waitingMessage(removed: readonly StaleSignOff[]): string {
+function waitingMessage(removed: readonly StaleHeadBoundSignOff[]): string {
   if (removed.length > 0) {
     const labels = removed.map(({ label }) => `\`${label}\``).join(' and ');
     const again = removed.length > 1 ? 'one' : 'it';
@@ -186,7 +193,7 @@ function waitingMessage(removed: readonly StaleSignOff[]): string {
   return `Waiting for UAT. Apply \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`;
 }
 
-export const uatCheck: PolicyCheck = {
+export const uatCheck: BuiltInCheck = {
   name: UAT_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideUat(pr),
 };

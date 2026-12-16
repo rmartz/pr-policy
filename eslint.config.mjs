@@ -3,10 +3,13 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
 import importPlugin from 'eslint-plugin-import';
 
+import { localPlugin } from './eslint-rules/index.ts';
+
 /**
  * Flat ESLint config for the standalone pr-policy package. Its code-style
- * rules are promoted from CLAUDE.md prose to static enforcement so they hold at
- * every model tier instead of relying on a reviewer's eye.
+ * rules are promoted from AGENTS.md prose to static enforcement so they hold at
+ * every model tier instead of relying on a reviewer's eye. This repo's own
+ * rules live in the `local` plugin (eslint-rules/, see its AGENTS.md).
  */
 
 const tsParserOptions = { sourceType: 'module', ecmaVersion: 2023 };
@@ -47,6 +50,18 @@ const RESTRICTED_SYNTAX = [
   },
 ];
 
+// "Reserve `enum` for internal-only sets that are never serialized raw": an
+// exported enum reaches other modules and callers, so it is a string union or
+// an `as const` array instead.
+const SOURCE_RESTRICTED_SYNTAX = [
+  ...RESTRICTED_SYNTAX,
+  {
+    selector: 'ExportNamedDeclaration > TSEnumDeclaration',
+    message:
+      'Export a value set as a string union or an `as const` array, not an enum (AGENTS.md).',
+  },
+];
+
 // Tests additionally forbid Vitest's `test()` global — the repo uses describe/it.
 const TEST_RESTRICTED_SYNTAX = [
   ...RESTRICTED_SYNTAX,
@@ -56,6 +71,45 @@ const TEST_RESTRICTED_SYNTAX = [
   },
 ];
 
+// Shelling out goes only through the vendored bounded-subprocess (AGENTS.md,
+// "The vendored src/lib/ is a traceable fork").
+const SUBPROCESS_IMPORTS = ['child_process', 'node:child_process'].map((name) => ({
+  name,
+  message: 'Shell out only through src/lib/bounded-subprocess.ts (AGENTS.md).',
+}));
+
+// Code reaches GitHub only through a GitHubClient, so every call works over both
+// the gh and the fetch client. Only the gh client may import the transport.
+const GH_TRANSPORT_IMPORTS = {
+  group: ['**/lib/github.js'],
+  importNames: ['ghCall', 'addLabels', 'removeLabel'],
+  message:
+    'Reach GitHub through a GitHubClient (src/github/client.ts), never the gh transport directly (AGENTS.md).',
+};
+
+// "Tests are hermetic": gh, the network, and subprocesses are boundaries to mock
+// (at src/lib/ or an injected client). This catches a direct reach only; a test
+// that drives src code onto the real gh client is still the review's to catch.
+const HERMETIC_MESSAGE =
+  'Tests are hermetic: mock the subprocess or network boundary instead (AGENTS.md).';
+const HERMETIC_IMPORTS = [
+  'child_process',
+  'node:child_process',
+  'http',
+  'node:http',
+  'https',
+  'node:https',
+  'net',
+  'node:net',
+  'dns',
+  'node:dns',
+  'http2',
+  'node:http2',
+  'tls',
+  'node:tls',
+  'undici',
+].map((name) => ({ name, message: HERMETIC_MESSAGE }));
+
 export default [
   {
     ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', '**/*.config.*'],
@@ -64,7 +118,7 @@ export default [
     // Package source — full rules.
     files: ['src/**/*.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
-    plugins: { '@typescript-eslint': tseslint, import: importPlugin },
+    plugins: { '@typescript-eslint': tseslint, import: importPlugin, local: localPlugin },
     settings: {
       'import/resolver': {
         typescript: { alwaysTryTypes: true, project: ['tsconfig.json'] },
@@ -77,7 +131,35 @@ export default [
       'max-lines': ['error', { max: 480, skipBlankLines: false, skipComments: false }],
       'import/no-cycle': ['error', { maxDepth: 1 }],
       ...STYLE_RULES,
-      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
+      'no-restricted-syntax': ['error', ...SOURCE_RESTRICTED_SYNTAX],
+      'no-restricted-imports': [
+        'error',
+        { paths: SUBPROCESS_IMPORTS, patterns: [GH_TRANSPORT_IMPORTS] },
+      ],
+      'local/no-contract-literal': 'error',
+      'local/require-sign-off-state': 'error',
+    },
+  },
+  {
+    // The one module that owns the contract names spells them out.
+    files: ['src/contract.ts'],
+    rules: { 'local/no-contract-literal': 'off' },
+  },
+  {
+    // The one module that judges a sign-off reads the labels directly.
+    files: ['src/sign-off.ts'],
+    rules: { 'local/require-sign-off-state': 'off' },
+  },
+  {
+    // The vendored fork owns the subprocess and the gh transport.
+    files: ['src/lib/**/*.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    // The gh client is the transport's one caller.
+    files: ['src/github/client.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: SUBPROCESS_IMPORTS }],
     },
   },
   {
@@ -89,6 +171,28 @@ export default [
       'max-lines': ['error', { max: 720 }],
       ...STYLE_RULES,
       'no-restricted-syntax': ['error', ...TEST_RESTRICTED_SYNTAX],
+      'no-restricted-imports': ['error', { paths: HERMETIC_IMPORTS }],
+      'no-restricted-globals': ['error', { name: 'fetch', message: HERMETIC_MESSAGE }],
+      'no-restricted-properties': [
+        'error',
+        ...['globalThis', 'global', 'window'].map((object) => ({
+          object,
+          property: 'fetch',
+          message: HERMETIC_MESSAGE,
+        })),
+      ],
+    },
+  },
+  {
+    // The local plugin's rules (TypeScript that Node runs directly).
+    files: ['eslint-rules/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
+    plugins: { '@typescript-eslint': tseslint },
+    rules: {
+      'max-lines': ['error', { max: 480 }],
+      ...STYLE_RULES,
+      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
     },
   },
 ];
