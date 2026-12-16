@@ -466,32 +466,10 @@ consumer changes code or config (removing a label needs the
 
 It must not undo a sign-off that covers the current head, so it removes a label
 only when the recorded times show it predates the head, re-checked just before
-removal. The two narrow gaps below cost one re-application, never a false pass:
-
-- The label was applied **strictly** before both the push time and the head
-  commit's committer date. The push time is an upper bound only: it can read
-  late when a check suite is created after the push, which is harmless for the
-  gate (it only holds) but would remove a label applied to the new head. A
-  commit can't be pushed before it was committed, so the committer date is a
-  lower bound. The pusher can forge it, but backdating it only removes less,
-  and it never decides whether a sign-off counts. A date after the push time
-  reads as unknown. Forward-dating combined with a late check suite can still
-  remove a fresh label; that is rare and costs one re-application. An unknown,
-  unparseable, or tied time keeps the label, with the old "remove it and apply
-  it again" finding.
-- Just before removing it, the caller re-reads the label events. The label comes
-  off only while the `labeled` event the check judged is still its latest, so a
-  person re-applying it while the run was in flight keeps their label. A failed
-  re-read removes nothing and logs a warning; the PR's next run retries. The
-  re-read and the removal aren't atomic, so a re-application in the seconds
-  between them can still be lost.
-
-There is no loop. With the default `GITHUB_TOKEN` the removal starts no run at
-all; with another token it fires `unlabeled`, and that run finds no stale label
-and removes nothing. The status is worded to stay true if the removal is
-skipped. A stale label on a PR that
-[needs no UAT](checks/uat.md#trivial-prs) is left alone, because the gate never
-reads it. See [checks/uat.md](checks/uat.md#a-stale-sign-off-is-removed).
+removal; any doubt keeps the label. Every remaining gap costs one
+re-application, never a false pass, and the removal can't loop. The rules, the
+gaps and the loop argument live in
+[checks/uat.md](checks/uat.md#a-stale-sign-off-is-removed).
 
 ### pr-policy labels PRs waiting for UAT
 

@@ -160,6 +160,10 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
   it('holds, but keeps the label, when applied in the same instant as the push', () => {
     const result = decideUat(appliedAt(label, PUSHED_AT));
     expect(result.findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
+    // The label is still on the PR, so the lead asks for it to be removed first.
+    expect(result.findings[0]?.message).toBe(
+      `Waiting for UAT. Remove \`${label}\` and apply it again once the current head is tested.`,
+    );
     expect(result.findings[1]?.message).toContain('remove the label and apply it again');
     expect(result.staleSignOffs).toBeUndefined();
   });
@@ -170,6 +174,12 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     const facts = { ...appliedAt(label, BEFORE_PUSH), headCommittedAt: '2026-10-01T11:00:00Z' };
     const result = decideUat(facts);
     expect(result.findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
+    expect(result.findings[1]?.message).toContain('remove the label and apply it again');
+    expect(result.staleSignOffs).toBeUndefined();
+  });
+
+  it('keeps a label applied in the same instant as the head commit', () => {
+    const result = decideUat(appliedAt(label, COMMITTED_AT));
     expect(result.findings[1]?.message).toContain('remove the label and apply it again');
     expect(result.staleSignOffs).toBeUndefined();
   });

@@ -64,7 +64,8 @@ Invariants that hold whatever a future change looks like:
 - **Waiting on a human is a `hold`, never a `block`.** A human-gated finding
   leaves `pr-policy` pending; red is reserved for problems the author can fix.
 - **Content, not history.** A check's input is the PR's current state: its
-  content, who applied each sign-off label on it, and its current auto-merge
+  content, who applied each sign-off label on it and when (against the head's
+  push and commit times), and its current auto-merge
   request with the head pr-policy recorded it armed on (and, for a Dependabot
   rebuild, who authored and force-pushed its heads). If a rule needs review
   history, it doesn't belong here.

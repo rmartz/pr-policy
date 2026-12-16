@@ -105,9 +105,10 @@ export async function removeStaleSignOffs(
   try {
     events = await listLabelEvents(target);
   } catch {
-    const labels = stale.map(({ label }) => `\`${label}\``).join(', ');
+    const labels = stale.map(({ label }) => `\`${label}\``).join(' and ');
+    const [was, it] = stale.length > 1 ? ['were', 'them'] : ['was', 'it'];
     console.warn(
-      `::warning::could not re-read the label events of ${target.repo}#${target.pr}, so the stale ${labels} was not removed; remove it and apply it again by hand.`,
+      `::warning::could not re-read the label events of ${target.repo}#${target.pr}, so the stale ${labels} ${was} not removed; remove ${it} and apply ${it} again by hand.`,
     );
     return;
   }

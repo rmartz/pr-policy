@@ -163,6 +163,7 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
     const { facts } = await gatherFacts(target());
     expect(facts.headPushedAt).toBeUndefined();
     expect(facts.headCommittedAt).toBeUndefined();
+    expect(github.reads).not.toContain('repos/o/r/git/commits/head1');
   });
 
   it('skips the push-time reads when no head-bound sign-off is on the PR', async () => {

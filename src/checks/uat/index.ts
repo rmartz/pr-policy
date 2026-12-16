@@ -155,7 +155,8 @@ function signOffFindings(pr: PullRequestFacts): Gate {
     return { findings: [{ ...signedOff, headline: true }], staleSignOffs };
   }
 
-  const waiting = hold(waitingMessage(staleSignOffs));
+  const kept = stale.filter(({ removeAt }) => removeAt === undefined).map(({ label }) => label);
+  const waiting = hold(waitingMessage(staleSignOffs, kept));
   const why = stale.map(({ label, reason }) => info(`\`${label}\` doesn't count: ${reason}.`));
   if (state.status === 'untrusted') {
     why.push(info(`\`${state.label}\` doesn't count: ${state.reason}.`));
@@ -168,8 +169,18 @@ function signOffFindings(pr: PullRequestFacts): Gate {
  * Statuses API limit). When a stale sign-off is being removed it says so, so
  * the person knows applying it again is all that's left. It is worded so it
  * stays true if the removal is skipped; the `info` finding says what to do then.
+ * A stale sign-off that is kept is still on the PR, where applying it again
+ * records nothing, so the message asks for it to be removed first.
  */
-function waitingMessage(removed: readonly StaleHeadBoundSignOff[]): string {
+function waitingMessage(
+  removed: readonly StaleHeadBoundSignOff[],
+  kept: readonly string[],
+): string {
+  if (kept.length > 0) {
+    const labels = kept.map((label) => `\`${label}\``).join(' and ');
+    const again = kept.length > 1 ? 'one' : 'it';
+    return `Waiting for UAT. Remove ${labels} and apply ${again} again once the current head is tested.`;
+  }
   if (removed.length > 0) {
     const labels = removed.map(({ label }) => `\`${label}\``).join(' and ');
     const again = removed.length > 1 ? 'one' : 'it';
