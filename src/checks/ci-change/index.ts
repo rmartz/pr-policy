@@ -16,7 +16,8 @@
  *    it (src/sign-off.ts).
  */
 import { CI_APPROVAL_NEEDED_LABEL, CI_CHANGE_APPROVED_LABEL } from '../../contract.js';
-import type { CheckResult, Finding, PolicyCheck, PullRequestFacts } from '../../policy.js';
+import type { Finding, PullRequestFacts } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult, OwnedLabel } from '../built-in.js';
 import { signOffState, type SignOffState } from '../../sign-off.js';
 import { classifyWorkflowChanges, type Classification } from './classify.js';
 import type { Indicator } from './indicators.js';
@@ -65,14 +66,16 @@ function evidenceOf(classification: Classification): Finding[] {
  * loosens or an existing check changes in a way not shown to be stricter, and
  * reconcile the label. Whatever else the PR changes doesn't matter.
  */
-export function decideCiChange(classification: Classification, pr: CiFacts): CheckResult {
+export function decideCiChange(classification: Classification, pr: CiFacts): BuiltInCheckResult {
   const approval = signOffState(pr, [CI_CHANGE_APPROVED_LABEL]);
   const signedOff = approval.status === 'trusted';
   const flagged = pr.labels.includes(CI_APPROVAL_NEEDED_LABEL);
   const loosening = classification.verdict === 'loosening';
 
-  const labelsToAdd = loosening && !flagged ? [CI_APPROVAL_NEEDED_LABEL] : [];
-  const labelsToRemove = !loosening && flagged && !signedOff ? [CI_APPROVAL_NEEDED_LABEL] : [];
+  const labelsToAdd: readonly OwnedLabel[] =
+    loosening && !flagged ? [CI_APPROVAL_NEEDED_LABEL] : [];
+  const labelsToRemove: readonly OwnedLabel[] =
+    !loosening && flagged && !signedOff ? [CI_APPROVAL_NEEDED_LABEL] : [];
 
   if (classification.verdict === 'no-change') return { findings: [], labelsToAdd, labelsToRemove };
   if (!loosening) {
@@ -107,7 +110,7 @@ export function decideCiChange(classification: Classification, pr: CiFacts): Che
   };
 }
 
-export const ciChangeCheck: PolicyCheck = {
+export const ciChangeCheck: BuiltInCheck = {
   name: CI_CHANGE_CHECK,
   evaluate: async (pr: PullRequestFacts) =>
     decideCiChange(classifyWorkflowChanges(pr.workflowChanges), pr),

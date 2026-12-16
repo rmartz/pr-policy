@@ -10,7 +10,8 @@ import {
   CONTAINED_BREAK_LABEL,
   RELEASE_PLEASE_PENDING_LABEL,
 } from '../../contract.js';
-import type { CheckResult, Finding, PolicyCheck, PullRequestFacts } from '../../policy.js';
+import type { Finding, PullRequestFacts } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import {
   COMMIT_TYPES,
@@ -39,7 +40,7 @@ function block(message: string): Finding {
  * fine. The other rules judge the title without the marker, so a leading one
  * reads as "not ready" rather than "not a Conventional Commit".
  */
-export function decideTitle(pr: PullRequestFacts): CheckResult {
+export function decideTitle(pr: PullRequestFacts): BuiltInCheckResult {
   const { title, marked } = stripWipMarker(pr.title);
   const { findings } = titleRules(pr, title);
   // An absent `draft` reads as ready for review, so a WIP title fails closed.
@@ -50,7 +51,7 @@ export function decideTitle(pr: PullRequestFacts): CheckResult {
   return { findings: [wip, ...findings] };
 }
 
-function titleRules(pr: PullRequestFacts, text: string): CheckResult {
+function titleRules(pr: PullRequestFacts, text: string): BuiltInCheckResult {
   const labels = new Set(pr.labels.map((label) => label.toLowerCase()));
   if (labels.has(RELEASE_PLEASE_PENDING_LABEL) || isReleasePleaseTitle(text)) {
     return { findings: [] };
@@ -102,6 +103,9 @@ function titleRules(pr: PullRequestFacts, text: string): CheckResult {
     );
   }
 
+  // Whoever applied it, the waiver contradicts a breaking title or label, so
+  // bare presence is what this rule judges; the waiver itself is read below.
+  // eslint-disable-next-line local/require-sign-off-state -- presence, not trust
   const containedBreakLabel = labels.has(CONTAINED_BREAK_LABEL);
   if (containedBreakLabel && (breakingIntent || title.breaking)) {
     findings.push(
@@ -168,7 +172,7 @@ function titleRules(pr: PullRequestFacts, text: string): CheckResult {
   return { findings };
 }
 
-export const titleCheck: PolicyCheck = {
+export const titleCheck: BuiltInCheck = {
   name: TITLE_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideTitle(pr),
 };

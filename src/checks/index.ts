@@ -1,4 +1,5 @@
 import type { PolicyCheck } from '../policy.js';
+import type { BuiltInCheck } from './built-in.js';
 import { autoMergeCheck } from './auto-merge/index.js';
 import { baseBranchCheck } from './base-branch.js';
 import { ciChangeCheck } from './ci-change/index.js';
@@ -12,7 +13,7 @@ import { uatCheck } from './uat/index.js';
  * module under src/checks/ and is added here; all of them report into the single
  * `pr-policy` check-run. See docs/adding-a-check.md.
  */
-export const CHECKS: readonly PolicyCheck[] = [
+export const CHECKS: readonly BuiltInCheck[] = [
   mergeBlockCheck,
   autoMergeCheck,
   baseBranchCheck,

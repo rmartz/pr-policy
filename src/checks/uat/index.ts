@@ -11,7 +11,8 @@
  * otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
-import type { CheckResult, Finding, PolicyCheck, PullRequestFacts } from '../../policy.js';
+import type { Finding, PullRequestFacts } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
 import { trivialCategories } from './trivial.js';
@@ -54,7 +55,7 @@ function staleReason(pr: PullRequestFacts, label: string): string | undefined {
  * ready for review, off otherwise. A draft isn't ready for UAT, so it never
  * carries the label; an absent `draft` reads as ready.
  */
-function withNeededLabel(pr: PullRequestFacts, findings: Finding[]): CheckResult {
+function withNeededLabel(pr: PullRequestFacts, findings: Finding[]): BuiltInCheckResult {
   const waiting = findings.some((finding) => finding.effect === 'hold') && pr.draft !== true;
   const flagged = pr.labels.includes(UAT_NEEDED_LABEL);
   return {
@@ -65,7 +66,7 @@ function withNeededLabel(pr: PullRequestFacts, findings: Finding[]): CheckResult
 }
 
 /** Decide the gate, and reconcile the `UAT needed` label with it. */
-export function decideUat(pr: PullRequestFacts): CheckResult {
+export function decideUat(pr: PullRequestFacts): BuiltInCheckResult {
   return withNeededLabel(pr, gateFindings(pr));
 }
 
@@ -118,7 +119,7 @@ function signOffFindings(pr: PullRequestFacts): Finding[] {
   return [waiting, ...why];
 }
 
-export const uatCheck: PolicyCheck = {
+export const uatCheck: BuiltInCheck = {
   name: UAT_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideUat(pr),
 };

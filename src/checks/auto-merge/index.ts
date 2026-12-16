@@ -29,13 +29,12 @@ import type {
   ArmRecord,
   AuthoredCommit,
   AutoMergeFacts,
-  CheckResult,
   CommitAuthorship,
   Finding,
-  PolicyCheck,
   PullRequestAuthor,
   PullRequestFacts,
 } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
 import { DEPENDABOT_LOGIN } from '../dependabot/index.js';
 
 export const AUTO_MERGE_CHECK = 'auto-merge';
@@ -119,7 +118,7 @@ function enabledAfterPush(enabledAt: string, headPushedAt: string | undefined): 
   return Date.parse(enabledAt) > Date.parse(headPushedAt);
 }
 
-export function decideAutoMerge(pr: PullRequestFacts): CheckResult {
+export function decideAutoMerge(pr: PullRequestFacts): BuiltInCheckResult {
   const autoMerge = pr.autoMerge;
   if (autoMerge === undefined) return { findings: [] };
   const { enabledBy, enabledAt, headSha } = autoMerge;
@@ -206,7 +205,7 @@ export function decideAutoMerge(pr: PullRequestFacts): CheckResult {
   };
 }
 
-export const autoMergeCheck: PolicyCheck = {
+export const autoMergeCheck: BuiltInCheck = {
   name: AUTO_MERGE_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideAutoMerge(pr),
 };

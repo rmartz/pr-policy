@@ -13,14 +13,15 @@
  * Read-only: it never writes a label. See docs/checks/base-branch.md.
  */
 import { EPIC_LABEL } from '../contract.js';
-import type { CheckResult, PolicyCheck, PullRequestFacts } from '../policy.js';
+import type { PullRequestFacts } from '../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult } from './built-in.js';
 
 export const BASE_BRANCH_CHECK = 'base-branch';
 
 const isEpic = (labels: readonly string[]) =>
   labels.some((label) => label.trim().toLowerCase() === EPIC_LABEL);
 
-export function decideBaseBranch(pr: PullRequestFacts): CheckResult {
+export function decideBaseBranch(pr: PullRequestFacts): BuiltInCheckResult {
   if (pr.base === undefined) return { findings: [] };
   const { branch, defaultBranch, headOf } = pr.base;
   if (branch === defaultBranch) return { findings: [] };
@@ -62,7 +63,7 @@ export function decideBaseBranch(pr: PullRequestFacts): CheckResult {
   };
 }
 
-export const baseBranchCheck: PolicyCheck = {
+export const baseBranchCheck: BuiltInCheck = {
   name: BASE_BRANCH_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideBaseBranch(pr),
 };

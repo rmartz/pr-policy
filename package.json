@@ -42,7 +42,7 @@
   },
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p eslint-rules",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -54,8 +54,10 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
-    "@typescript-eslint/eslint-plugin": "^8.70.0",
-    "@typescript-eslint/parser": "^8.70.0",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "@typescript-eslint/rule-tester": "^8.76.0",
+    "@typescript-eslint/utils": "^8.76.0",
     "@vitest/coverage-v8": "^5.0.1",
     "eslint": "^10.11.0",
     "eslint-import-resolver-typescript": "^4.4.5",

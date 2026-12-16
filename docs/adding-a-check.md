@@ -7,10 +7,10 @@ tags: [pr-policy, checks, contributing]
 
 # Adding a policy check
 
-A check is a `PolicyCheck` (`src/policy.ts`): a `name` and an async `evaluate`
-that turns `PullRequestFacts` into a `CheckResult`: findings, plus edits to any
-label the check owns outright. [ci-change](checks/ci-change.md) is the reference
-implementation.
+A check is a `BuiltInCheck` (`src/checks/built-in.ts`): a `name` and an async
+`evaluate` that turns `PullRequestFacts` into a `BuiltInCheckResult`: findings,
+plus edits to any label the package owns outright, which its type limits to
+`OwnedLabel`. [ci-change](checks/ci-change.md) is the reference implementation.
 
 ## Before you start
 

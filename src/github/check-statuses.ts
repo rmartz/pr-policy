@@ -7,6 +7,7 @@
  * These are informational: the `pr-policy` verdict status is the gate, and it is
  * posted by `postVerdict` whatever happens here.
  */
+import { PR_POLICY_CHECK_NAME } from '../contract.js';
 import type { PolicyCheck, Finding } from '../policy.js';
 import type { ClientTarget } from './client.js';
 import { clientOf } from './client.js';
@@ -71,7 +72,7 @@ export async function postCheckStatuses(
   options: CheckStatusOptions = {},
 ): Promise<boolean> {
   const client = clientOf(target);
-  const context = options.context ?? 'pr-policy';
+  const context = options.context ?? PR_POLICY_CHECK_NAME;
   for (const { check, state, description } of statuses) {
     const out = await client.send('POST', `repos/${target.repo}/statuses/${sha}`, {
       state,

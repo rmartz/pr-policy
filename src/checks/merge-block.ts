@@ -9,7 +9,8 @@
  * removes a label. See docs/checks/merge-block.md.
  */
 import { BLOCKING_LABELS } from '../contract.js';
-import type { CheckResult, PolicyCheck, PullRequestFacts } from '../policy.js';
+import type { PullRequestFacts } from '../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult } from './built-in.js';
 
 export const MERGE_BLOCK_CHECK = 'merge-block';
 
@@ -26,7 +27,7 @@ function normalizeLabel(label: string): string {
 
 const BLOCKING = new Set(BLOCKING_LABELS.map(normalizeLabel));
 
-export function decideMergeBlock(pr: PullRequestFacts): CheckResult {
+export function decideMergeBlock(pr: PullRequestFacts): BuiltInCheckResult {
   const present = pr.labels.filter((label) => BLOCKING.has(normalizeLabel(label)));
   if (present.length === 0) return { findings: [] };
   const names = present.map((label) => `\`${label}\``).join(', ');
@@ -41,7 +42,7 @@ export function decideMergeBlock(pr: PullRequestFacts): CheckResult {
   };
 }
 
-export const mergeBlockCheck: PolicyCheck = {
+export const mergeBlockCheck: BuiltInCheck = {
   name: MERGE_BLOCK_CHECK,
   evaluate: async (pr: PullRequestFacts) => decideMergeBlock(pr),
 };
