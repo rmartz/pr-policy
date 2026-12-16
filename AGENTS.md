@@ -52,9 +52,10 @@ Invariants that hold whatever a future change looks like:
   required-status migration.
 - **Read-only.** A check never renames the PR, edits its body, or overrides
   another party's labels. The only labels this package writes are ones it owns
-  outright (`OwnedLabel` in `src/checks/built-in.ts` types a registered
-  check's label edits to them), and the only comment is its own auto-merge arm
-  marker. A reconciler doesn't belong in this package.
+  outright (`CI approval needed`, `UAT needed`; `OwnedLabel` in
+  `src/checks/built-in.ts` types a registered check's label edits to them), and
+  the only comment is its own auto-merge arm marker. A reconciler doesn't belong
+  in this package.
 - **Never `CI change approved`.** This package never applies it. That label is
   the human act the CI gate exists to require.
 - **Waiting on a human is a `hold`, never a `block`.** A human-gated finding
@@ -93,15 +94,15 @@ backstop skips a field only when a named rule judges every edit to it
 `src/lib/github.ts` and `src/lib/bounded-subprocess.ts` are copied from
 `@rmartz/github` and `@rmartz/agent-runtime`, as merge-safety and repo-hygiene
 do, so the only runtime dependency is the YAML parser. Shell out only through
-them (`no-restricted-imports` enforces it). When you touch either file, check upstream for transport or rate-limit
-fixes and port them across.
+them (`no-restricted-imports` enforces it). When you touch either file, check
+upstream for transport or rate-limit fixes and port them across.
 
 Code in `src/github/` reaches GitHub only through a `GitHubClient`
 (`src/github/client.ts`), never by calling `ghCall` directly (lint allows the
-transport only in `client.ts`). The `gh` client is
-the default, and the fetch client serves hosted callers with no `gh`. A new
-call must work over both, so test it over both clients with the shared fake API
-in `test/github/fake-github.ts`. See
+transport only in `client.ts`). The `gh` client is the default, and the fetch
+client serves hosted callers with no `gh`. A new call must work over both, so
+test it over both clients with the shared fake API in
+`test/github/fake-github.ts`. See
 [docs/distribution.md](docs/distribution.md#hosted-callers-the-library-with-a-token).
 
 ## Repository conformance
@@ -145,18 +146,22 @@ re-runs the actual CI checks locally, so a green result predicts CI.
 
 [`eslint.config.mjs`](eslint.config.mjs) enforces the mechanical standards: no
 `any` or `@ts-ignore` (`@ts-expect-error` with a reason is the hatch), type-only
-imports, named exports only, no IIFEs, `async/await` over `.then()`, `max-lines`
-of 480 (src) and 720 (tests), and hermetic test imports (no subprocess, socket
-or global `fetch`; mock the boundary). Each message names the fix. What it
+imports, named exports only, no IIFEs, `async/await` over `.then()`, no
+exported `enum`, `max-lines` of 480 (src) and 720 (tests), and no direct
+subprocess, socket or `fetch` use in tests. Each message names the fix. What it
 can't check:
 
 - **Strict TypeScript.** Favor type inference; explicit generic args are a
   smell. Narrow `unknown` input with type guards instead of casting.
-- **Value sets:** default to a string union or an `as const` array. Reserve
-  `enum` for internal-only sets that are never serialized raw.
-- **File caps:** files other than TypeScript are capped by the `file-caps`
-  check in [`.repo-hygiene.yml`](.repo-hygiene.yml). Respond to a cap by
-  extracting code, never by making it terser.
+- **Value sets:** default to a string union or an `as const` array. An enum
+  that stays inside its module must still never be serialized raw.
+- **File caps:** the `file-caps` check
+  ([`.repo-hygiene.yml`](.repo-hygiene.yml)) warns earlier than `max-lines`
+  (300 lines in `src/`) and caps the other files. Respond to a cap by extracting
+  code, never by making it terser.
+- **Tests are hermetic.** `gh`, the network, and subprocesses are boundaries to
+  mock. Lint sees only a direct reach; a test that drives `src` code onto the
+  real `gh` client is just as much a bug.
 - **Pin dependencies** to full `major.minor.patch` and keep the `^` (this is a
   published library). **SHA-pin** every third-party Action with a `# vX.Y.Z`
   comment. The `package-pins` and `action-pins` checks enforce both.
@@ -188,14 +193,14 @@ mistake without false alarms:
 
 A one-off slip no rule could reliably catch needs only the fix; say so in the
 triage. A new rule lands as an error with every existing violation fixed in the
-same PR; one with a large backlog gets an issue instead. Scope exceptions in the
-config (`files`), and a single justified one with
+same PR, or, with a large backlog, as an issue that carries the ready rule.
+Scope exceptions in the config (`files`), and a single justified one with
 `// eslint-disable-next-line <rule> -- <reason>`. When a rule takes over a
 convention, point the prose at the rule and trim what it fully covers. Record
 the rung with each finding's triage: the rule or check added, the issue that
 proposes it, or why none fits.
 [rmartz/personal-budget#766](https://github.com/rmartz/personal-budget/pull/766)
-set up the same ladder there.
+is the same setup in another repo.
 
 ## Worktrees, PRs, and releases
 

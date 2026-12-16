@@ -4,6 +4,9 @@
  * on the label, and a human applies the sign-off label by hand. Renaming any of
  * them is a coordinated cross-repo migration, never a local refactor — see
  * docs/check-run-contract.md. `test/contract.test.ts` pins every value.
+ *
+ * The lint rules in eslint-rules/ import this module directly, so it stays a
+ * leaf: no imports.
  */
 
 /**

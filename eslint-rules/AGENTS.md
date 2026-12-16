@@ -1,7 +1,7 @@
 # Local ESLint rules
 
 This directory is the `local` ESLint plugin: rules written for this repository,
-registered in `index.ts` and enabled in `/eslint.config.mjs` as
+registered in `index.ts` and enabled in `eslint.config.mjs` (repo root) as
 `local/<rule-name>`. A rule here is the favored way to stop a recurring review
 finding that no existing rule catches (see "Preventing recurrence" in the root
 `AGENTS.md`).
@@ -10,6 +10,10 @@ finding that no existing rule catches (see "Preventing recurrence" in the root
 | ------------------------ | --------------------------------------------------------------------------------- |
 | `no-contract-literal`    | A name `src/contract.ts` owns, spelled out in `src/` instead of imported.         |
 | `require-sign-off-state` | A sign-off label checked for presence (`includes`, `===`) not via `signOffState`. |
+
+Each rule's doc comment lists its known gaps, such as the single-word contract
+names (`blocked`, `epic`) that `no-contract-literal` leaves alone because they
+are ordinary words too.
 
 ## Writing a rule
 
@@ -27,10 +31,10 @@ finding that no existing rule catches (see "Preventing recurrence" in the root
 - Add an auto-fix (`fixable: 'code'`) whenever the correction is mechanical and
   safe. Report without a fix when it would need a new import or could change
   behavior.
-- These files are TypeScript that Node runs directly (type stripping), so imports
-  use the `.ts` extension and only erasable syntax is allowed: no `enum`, no
-  `namespace`, no parameter properties. `pnpm run typecheck` checks them through
-  `tsconfig.json` here.
+- These files are TypeScript that Node runs directly (type stripping), so
+  imports use the `.ts` extension and only erasable syntax is allowed: no
+  `enum`, no `namespace`, no parameter properties. `pnpm run typecheck` checks
+  them through `tsconfig.json` here.
 
 ## Testing a rule
 
@@ -42,7 +46,5 @@ finding that no existing rule catches (see "Preventing recurrence" in the root
 
 ## Enabling a rule
 
-- Enable it as an `error`, and fix every existing violation in the same PR, so
-  `pnpm run lint` stays clean. A rule whose backlog is too large for one PR gets
-  an issue that carries the ready rule and the violation count.
-- Point the root `AGENTS.md` prose at the rule, and trim what it fully covers.
+Enable it as an `error` with every existing violation fixed, and trim the prose
+it replaces, as "Preventing recurrence" in the root `AGENTS.md` describes.

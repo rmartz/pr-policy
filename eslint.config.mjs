@@ -8,8 +8,8 @@ import { localPlugin } from './eslint-rules/index.ts';
 /**
  * Flat ESLint config for the standalone pr-policy package. Its code-style
  * rules are promoted from AGENTS.md prose to static enforcement so they hold at
- * every model tier instead of relying on a reviewer's eye. Rules of this repo's
- * own live in the `local` plugin (eslint-rules/, see its AGENTS.md).
+ * every model tier instead of relying on a reviewer's eye. This repo's own
+ * rules live in the `local` plugin (eslint-rules/, see its AGENTS.md).
  */
 
 const tsParserOptions = { sourceType: 'module', ecmaVersion: 2023 };
@@ -50,6 +50,18 @@ const RESTRICTED_SYNTAX = [
   },
 ];
 
+// "Reserve `enum` for internal-only sets that are never serialized raw": an
+// exported enum reaches other modules and callers, so it is a string union or
+// an `as const` array instead.
+const SOURCE_RESTRICTED_SYNTAX = [
+  ...RESTRICTED_SYNTAX,
+  {
+    selector: 'ExportNamedDeclaration > TSEnumDeclaration',
+    message:
+      'Export a value set as a string union or an `as const` array, not an enum (AGENTS.md).',
+  },
+];
+
 // Tests additionally forbid Vitest's `test()` global — the repo uses describe/it.
 const TEST_RESTRICTED_SYNTAX = [
   ...RESTRICTED_SYNTAX,
@@ -75,7 +87,9 @@ const GH_TRANSPORT_IMPORTS = {
     'Reach GitHub through a GitHubClient (src/github/client.ts), never the gh transport directly (AGENTS.md).',
 };
 
-// "Tests are hermetic": gh, the network, and subprocesses are boundaries to mock.
+// "Tests are hermetic": gh, the network, and subprocesses are boundaries to mock
+// (at src/lib/ or an injected client). This catches a direct reach only; a test
+// that drives src code onto the real gh client is still the review's to catch.
 const HERMETIC_MESSAGE =
   'Tests are hermetic: mock the subprocess or network boundary instead (AGENTS.md).';
 const HERMETIC_IMPORTS = [
@@ -89,6 +103,11 @@ const HERMETIC_IMPORTS = [
   'node:net',
   'dns',
   'node:dns',
+  'http2',
+  'node:http2',
+  'tls',
+  'node:tls',
+  'undici',
 ].map((name) => ({ name, message: HERMETIC_MESSAGE }));
 
 export default [
@@ -112,7 +131,7 @@ export default [
       'max-lines': ['error', { max: 480, skipBlankLines: false, skipComments: false }],
       'import/no-cycle': ['error', { maxDepth: 1 }],
       ...STYLE_RULES,
-      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
+      'no-restricted-syntax': ['error', ...SOURCE_RESTRICTED_SYNTAX],
       'no-restricted-imports': [
         'error',
         { paths: SUBPROCESS_IMPORTS, patterns: [GH_TRANSPORT_IMPORTS] },
@@ -154,6 +173,10 @@ export default [
       'no-restricted-syntax': ['error', ...TEST_RESTRICTED_SYNTAX],
       'no-restricted-imports': ['error', { paths: HERMETIC_IMPORTS }],
       'no-restricted-globals': ['error', { name: 'fetch', message: HERMETIC_MESSAGE }],
+      'no-restricted-properties': [
+        'error',
+        { object: 'globalThis', property: 'fetch', message: HERMETIC_MESSAGE },
+      ],
     },
   },
   {
