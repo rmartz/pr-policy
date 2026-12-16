@@ -13,34 +13,19 @@
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
 import type { Finding, PullRequestFacts } from '../../policy.js';
-import type {
-  BuiltInCheck,
-  BuiltInCheckResult,
-  HeadBoundSignOff,
-  StaleHeadBoundSignOff,
-} from '../built-in.js';
+import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../built-in.js';
+import type { BuiltInCheck, BuiltInCheckResult, StaleHeadBoundSignOff } from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
 import { trivialCategories } from './trivial.js';
 
 export const UAT_CHECK = 'uat';
 
-/** Every label that passes the gate, in the order a finding reports them. */
-const PASSING_LABELS = [UAT_PASSED_LABEL, NO_UAT_NEEDED_LABEL];
-
 /**
- * Sign-offs that count only for the head they were applied to. `UAT passed`
- * says a person tested this code; `no UAT needed` says the session tested it
- * itself. Either way a new head needs testing again, even after a clean rebase.
+ * Every label that passes the gate, in the order a finding reports them. Each
+ * is head-bound (`HEAD_BOUND_SIGN_OFFS`).
  */
-export const HEAD_BOUND_SIGN_OFFS: readonly HeadBoundSignOff[] = [
-  UAT_PASSED_LABEL,
-  NO_UAT_NEEDED_LABEL,
-];
-
-function isHeadBound(label: string): label is HeadBoundSignOff {
-  return HEAD_BOUND_SIGN_OFFS.some((bound) => bound === label);
-}
+const PASSING_LABELS = HEAD_BOUND_SIGN_OFFS;
 
 function info(message: string): Finding {
   return { check: UAT_CHECK, message, effect: 'info' };
@@ -52,13 +37,13 @@ function hold(message: string): Finding {
 
 /**
  * Why a head-bound sign-off on the PR doesn't cover the current head, if it
- * doesn't. `removeAt` is set only when the label certainly predates the head:
- * applied strictly before the push time and before the head commit's committer
- * date. The push time can read late (a check suite created after the push),
- * and a commit can't be pushed before it was committed, so the committer date
- * bounds it from below. Then the check removes the label. Any unknown,
- * unparseable, or tied time keeps it, so the check never removes one that may
- * have been applied to the current head.
+ * doesn't. `removeAt` is set only when the recorded times show the label
+ * predates the head: applied strictly before the push time and before the head
+ * commit's committer date. The push time can read late (a check suite created
+ * after the push), and a commit can't be pushed before it was committed, so the
+ * committer date bounds it from below. Then the check removes the label. Any
+ * unknown, unparseable, or tied time keeps it (docs/checks/uat.md lists the
+ * narrow gaps).
  */
 function staleness(
   pr: PullRequestFacts,
@@ -149,7 +134,7 @@ function gateFindings(pr: PullRequestFacts): Gate {
 /**
  * Whether a trusted, current sign-off is on a PR that needs UAT. A stale
  * sign-off (older than the head) is set aside before trust is judged, so it
- * neither passes the gate nor hides a current one. One that certainly predates
+ * neither passes the gate nor hides a current one. One the times show predates
  * the head is planned for removal, whether or not another sign-off passes.
  */
 function signOffFindings(pr: PullRequestFacts): Gate {
@@ -159,7 +144,7 @@ function signOffFindings(pr: PullRequestFacts): Gate {
     return found === undefined ? [] : [{ label, ...found }];
   });
   const staleSignOffs = stale.flatMap(({ label, removeAt }) =>
-    removeAt === undefined || !isHeadBound(label) ? [] : [{ label, appliedAt: removeAt }],
+    removeAt === undefined ? [] : [{ label, appliedAt: removeAt }],
   );
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);

@@ -168,9 +168,9 @@ function parseAutoMerge(value: unknown): AutoMergeFacts | undefined {
  * Parse and validate a JSON facts document into `PullRequestFacts`.
  * `workflowChanges`, `manifestChanges`, and `signOffs` are optional and default
  * to none; `body`, `author`, `base`, `draft`, `headPushedAt`, and
- * `headCommittedAt` are optional and stay absent, as does `autoMerge` (auto-merge off). With no `signOffs`, no
- * sign-off label counts, and with no `headPushedAt`, no UAT sign-off does:
- * trust fails closed.
+ * `headCommittedAt` are optional and stay absent, as does `autoMerge`
+ * (auto-merge off). With no `signOffs`, no sign-off label counts, and with no
+ * `headPushedAt`, no UAT sign-off does: trust fails closed.
  */
 export function parseFacts(raw: string): PullRequestFacts {
   const parsed: unknown = JSON.parse(raw);

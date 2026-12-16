@@ -55,7 +55,7 @@ Invariants that hold whatever a future change looks like:
   outright (`CI approval needed`, `UAT needed`; `OwnedLabel` in
   `src/checks/built-in.ts` types a registered check's label edits to them), and
   the only comment is its own auto-merge arm marker. The one exception is
-  removing a UAT sign-off that certainly predates the current head
+  removing a UAT sign-off whose recorded times show it predates the current head
   ([why](docs/decisions.md#a-stale-uat-sign-off-is-removed)), typed to
   `HeadBoundSignOff`; it never applies one. A reconciler doesn't belong in this
   package.

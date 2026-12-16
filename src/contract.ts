@@ -26,8 +26,8 @@ export const CI_CHANGE_APPROVED_LABEL = 'CI change approved';
 
 /**
  * The UAT sign-offs, never applied here, and removed only when stale (applied
- * before the current head was pushed; see docs/decisions.md). `UAT passed` is a person's
- * statement that they tested the PR's current head. `no UAT needed` is a waiver
+ * before the current head was pushed; see docs/decisions.md). `UAT passed` is
+ * a person's statement that they tested the PR's current head. `no UAT needed` is a waiver
  * from the session that tested a minor change's current head, or a person.
  * Both count only for the head they were applied to.
  */

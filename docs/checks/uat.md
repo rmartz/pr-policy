@@ -123,13 +123,13 @@ When a sign-off label is present but doesn't count, the check still holds and
 adds an `info` finding saying why, for example "`app[bot]` is a Bot, not a
 person".
 
-| PR state                               | Findings                           | `pr-policy`      |
-| -------------------------------------- | ---------------------------------- | ---------------- |
-| Trivial                                | `info`: the categories it touches  | passes this gate |
-| Trusted sign-off label                 | `info` headline: label and who     | passes this gate |
-| Sign-off label from an untrusted actor | `hold`, plus `info` saying why     | pending          |
-| Sign-off applied before the head       | `hold`, `info` saying why; removed | pending          |
-| No sign-off label                      | `hold`                             | pending          |
+| PR state                               | Findings                                                                                          | `pr-policy`      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- |
+| Trivial                                | `info`: the categories it touches                                                                 | passes this gate |
+| Trusted sign-off label                 | `info` headline: label and who                                                                    | passes this gate |
+| Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | pending          |
+| Sign-off applied before the head       | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
+| No sign-off label                      | `hold`                                                                                            | pending          |
 
 The caller runs on `labeled` / `unlabeled`, so applying a label re-evaluates
 the PR straight away. See the Action's consumer guide in
@@ -195,7 +195,9 @@ being removed; apply it again once the current head is tested." A stale
 sign-off beside a current one comes off too; the current one still passes the
 gate.
 
-It removes a label only when it certainly predates the head:
+It removes a label only when the recorded times show it predates the head,
+re-checked just before removal. The narrow gaps below cost one re-application,
+never a false pass:
 
 - **It is strictly older than the push and the head commit.** The
   [push time](#sign-offs-are-bound-to-the-head) can read late, because a check
@@ -203,11 +205,11 @@ It removes a label only when it certainly predates the head:
   committed, so the head commit's committer date (`headCommittedAt`) bounds the
   push from below. The pusher writes that date, so it never decides whether a
   sign-off counts; backdating it only means fewer removals. A date after the
-  push time is forward-dated or skewed, so it reads as unknown. A
-  forward-dated commit whose check suite was also created late can still slip
-  through; the cost is applying the label once more. An unknown,
-  unparseable, or tied time keeps the label, and the finding asks for it to be
-  removed and applied again by hand. So does a label applied between the commit
+  push time is forward-dated or skewed, so it reads as unknown. A forward-dated
+  commit whose check suite was also created late can still slip through; the
+  cost is applying the label once more. An unknown, unparseable, or tied time
+  keeps the label, and the finding asks for it to be removed and applied again
+  by hand. So does a label applied between the commit
   and its push, which is rare: a merge from `main` through GitHub is committed
   as it is pushed.
 - **It wasn't applied again meanwhile.** Just before removing it, the caller

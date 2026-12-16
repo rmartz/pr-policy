@@ -5,7 +5,7 @@
  * vendored `gh` transport by default, or a token-backed fetch client.
  */
 import { isWorkflowPath } from '../checks/ci-change/workflow-paths.js';
-import { HEAD_BOUND_SIGN_OFFS } from '../checks/uat/index.js';
+import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../checks/built-in.js';
 import { isManifestPath } from '../checks/title/sensitive-bump.js';
 import type { PolicyEvaluation } from '../evaluate.js';
 import type { ClientTarget } from './client.js';
@@ -150,9 +150,12 @@ export async function gatherFacts(
   // Only a head-bound sign-off needs the push time, so most PRs skip the reads.
   if (HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
     const pushedAt = await gatherHeadPushedAt(target, headSha);
-    if (pushedAt !== undefined) facts.headPushedAt = pushedAt;
-    const committedAt = await gatherHeadCommittedAt(target, headSha);
-    if (committedAt !== undefined) facts.headCommittedAt = committedAt;
+    if (pushedAt !== undefined) {
+      facts.headPushedAt = pushedAt;
+      // The commit time only bounds a known push time; without one it is unused.
+      const committedAt = await gatherHeadCommittedAt(target, headSha);
+      if (committedAt !== undefined) facts.headCommittedAt = committedAt;
+    }
   }
   return { facts, headSha };
 }
@@ -193,9 +196,7 @@ export async function applyLabelEdits(
   }
   // A hosted caller's own check can list any label here; only a UAT sign-off
   // is ever removed.
-  const stale = (evaluation.staleSignOffs ?? []).filter(({ label }) =>
-    HEAD_BOUND_SIGN_OFFS.some((bound) => bound === label),
-  );
+  const stale = (evaluation.staleSignOffs ?? []).filter(({ label }) => isHeadBound(label));
   await removeStaleSignOffs({ ...target, client }, stale);
   if (evaluation.autoMergeArm !== undefined) {
     await applyAutoMergeArm({ ...target, client }, evaluation.autoMergeArm);

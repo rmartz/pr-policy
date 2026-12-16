@@ -464,8 +464,9 @@ one, and the label it removes already counts for nothing. It is a `feat`: no
 consumer changes code or config (removing a label needs the
 `pull-requests: write` callers already grant for `CI approval needed`).
 
-It must never undo a sign-off that covers the current head, so it removes a
-label only when that is certain:
+It must not undo a sign-off that covers the current head, so it removes a label
+only when the recorded times show it predates the head, re-checked just before
+removal. The two narrow gaps below cost one re-application, never a false pass:
 
 - The label was applied **strictly** before both the push time and the head
   commit's committer date. The push time is an upper bound only: it can read
@@ -475,9 +476,9 @@ label only when that is certain:
   lower bound. The pusher can forge it, but backdating it only removes less,
   and it never decides whether a sign-off counts. A date after the push time
   reads as unknown. Forward-dating combined with a late check suite can still
-  remove a fresh label; that is rare and costs one re-application. An unknown, unparseable, or
-  tied time keeps the label, with the old "remove it and apply it again"
-  finding.
+  remove a fresh label; that is rare and costs one re-application. An unknown,
+  unparseable, or tied time keeps the label, with the old "remove it and apply
+  it again" finding.
 - Just before removing it, the caller re-reads the label events. The label comes
   off only while the `labeled` event the check judged is still its latest, so a
   person re-applying it while the run was in flight keeps their label. A failed
