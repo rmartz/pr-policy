@@ -1,5 +1,5 @@
 import { CHECKS } from './checks/index.js';
-import type { PolicyCheck, PullRequestFacts } from './policy.js';
+import type { PolicyCheck, PullRequestFacts, StaleSignOff } from './policy.js';
 import { buildReport } from './report.js';
 import type { CheckRunReport } from './report.js';
 
@@ -7,6 +7,8 @@ import type { CheckRunReport } from './report.js';
 export interface PolicyEvaluation extends CheckRunReport {
   labelsToAdd: string[];
   labelsToRemove: string[];
+  /** Stale head-bound sign-offs to remove, if the `uat` check found any. */
+  staleSignOffs?: StaleSignOff[];
   /** The head SHA to record as armed for auto-merge, if a check asked for one. */
   autoMergeArm?: string;
 }
@@ -22,6 +24,8 @@ export async function evaluatePolicy(
     labelsToAdd: results.flatMap((result) => result.labelsToAdd ?? []),
     labelsToRemove: results.flatMap((result) => result.labelsToRemove ?? []),
   };
+  const stale = results.flatMap((result) => result.staleSignOffs ?? []);
+  if (stale.length > 0) evaluation.staleSignOffs = stale;
   const arm = results.find((result) => result.autoMergeArm !== undefined)?.autoMergeArm;
   if (arm !== undefined) evaluation.autoMergeArm = arm;
   return evaluation;

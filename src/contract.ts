@@ -25,10 +25,11 @@ export const CI_APPROVAL_NEEDED_LABEL = 'CI approval needed';
 export const CI_CHANGE_APPROVED_LABEL = 'CI change approved';
 
 /**
- * The UAT sign-offs, read and never written. `UAT passed` is a person's
- * statement that they tested the PR's current head. `no UAT needed` is a waiver
- * from the session that tested a minor change's current head, or a person.
- * Both count only for the head they were applied to.
+ * The UAT sign-offs, never applied here, and removed only when stale (applied
+ * before the current head was pushed; see docs/decisions.md). `UAT passed` is
+ * a person's statement that they tested the PR's current head. `no UAT needed`
+ * is a waiver from the session that tested a minor change's current head, or a
+ * person. Both count only for the head they were applied to.
  */
 export const UAT_PASSED_LABEL = 'UAT passed';
 export const NO_UAT_NEEDED_LABEL = 'no UAT needed';

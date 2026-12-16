@@ -111,7 +111,9 @@ it.
 
 ## `UAT passed` and `no UAT needed`: the UAT sign-offs
 
-Read-only here. **This package never applies or removes them.** Either one,
+**This package never applies them.** It removes one only when it is stale:
+applied before the current head was pushed, so the person just applies it again
+([why](decisions.md#a-stale-uat-sign-off-is-removed)). Either one,
 applied by a trusted user after the current head was pushed, passes the
 [UAT gate](checks/uat.md). `UAT passed` is the statement that a person tested
 the PR's current head. `no UAT needed` is a waiver from the session that tested

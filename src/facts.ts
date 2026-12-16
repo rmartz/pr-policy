@@ -167,10 +167,10 @@ function parseAutoMerge(value: unknown): AutoMergeFacts | undefined {
 /**
  * Parse and validate a JSON facts document into `PullRequestFacts`.
  * `workflowChanges`, `manifestChanges`, and `signOffs` are optional and default
- * to none; `body`, `author`, `base`, `draft`, and `headPushedAt` are optional
- * and stay absent, as does `autoMerge` (auto-merge off). With no `signOffs`, no
- * sign-off label counts, and with no `headPushedAt`, no UAT sign-off does:
- * trust fails closed.
+ * to none; `body`, `author`, `base`, `draft`, `headPushedAt`, and
+ * `headCommittedAt` are optional and stay absent, as does `autoMerge`
+ * (auto-merge off). With no `signOffs`, no sign-off label counts, and with no
+ * `headPushedAt`, no UAT sign-off does: trust fails closed.
  */
 export function parseFacts(raw: string): PullRequestFacts {
   const parsed: unknown = JSON.parse(raw);
@@ -189,11 +189,15 @@ export function parseFacts(raw: string): PullRequestFacts {
     manifestChanges,
     signOffs,
     headPushedAt,
+    headCommittedAt,
     autoMerge,
   } = parsed as Record<string, unknown>;
   if (typeof title !== 'string') throw new Error('facts.title must be a string');
   if (!isOptionalString(body)) throw new Error('facts.body must be a string');
   if (!isOptionalString(headPushedAt)) throw new Error('facts.headPushedAt must be a string');
+  if (!isOptionalString(headCommittedAt)) {
+    throw new Error('facts.headCommittedAt must be a string');
+  }
   if (draft !== undefined && typeof draft !== 'boolean') {
     throw new Error('facts.draft must be a boolean');
   }
@@ -214,6 +218,7 @@ export function parseFacts(raw: string): PullRequestFacts {
   if (parsedBase !== undefined) pr.base = parsedBase;
   if (draft !== undefined) pr.draft = draft;
   if (headPushedAt !== undefined) pr.headPushedAt = headPushedAt;
+  if (headCommittedAt !== undefined) pr.headCommittedAt = headCommittedAt;
   const parsedAutoMerge = parseAutoMerge(autoMerge);
   if (parsedAutoMerge !== undefined) pr.autoMerge = parsedAutoMerge;
   return pr;

@@ -98,6 +98,32 @@ describe('evaluatePolicy', () => {
   });
 });
 
+describe('evaluatePolicy — stale UAT sign-offs', () => {
+  const stale = {
+    ...pr,
+    labels: ['UAT passed'],
+    signOffs: [{ label: 'UAT passed', appliedAt: '2026-10-01T11:00:00Z' }],
+    headPushedAt: '2026-10-01T12:00:00Z',
+    headCommittedAt: '2026-10-01T11:30:00Z',
+  };
+
+  it("passes the uat check's planned removals through to the caller", async () => {
+    const evaluation = await evaluatePolicy(stale);
+    expect(evaluation.staleSignOffs).toEqual([
+      { label: 'UAT passed', appliedAt: '2026-10-01T11:00:00Z' },
+    ]);
+  });
+
+  it('leaves the key off when nothing is stale', async () => {
+    expect(await evaluatePolicy(pr)).not.toHaveProperty('staleSignOffs');
+  });
+
+  it('removes nothing when the UAT gate is off', async () => {
+    const evaluation = await evaluatePolicy(stale, selectChecks({ skipUat: true }));
+    expect(evaluation).not.toHaveProperty('staleSignOffs');
+  });
+});
+
 describe('selectChecks', () => {
   it('runs every check by default', () => {
     expect(selectChecks()).toEqual(CHECKS);

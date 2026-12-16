@@ -6,28 +6,26 @@
  * sign-off is a hold, never "not required", so a PR armed for auto-merge at any
  * point still waits here.
  *
- * It never applies or removes a sign-off label. The one label it writes is
- * `UAT needed`, which it owns outright: on while the gate holds a ready PR, off
- * otherwise. See docs/checks/uat.md.
+ * It never applies a sign-off label. It removes one only when it is stale:
+ * applied before the current head was pushed, so the person only has to apply
+ * it again. The one label it adds is `UAT needed`, which it owns outright: on
+ * while the gate holds a ready PR, off otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
 import type { Finding, PullRequestFacts } from '../../policy.js';
-import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
+import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../built-in.js';
+import type { BuiltInCheck, BuiltInCheckResult, StaleHeadBoundSignOff } from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
 import { trivialCategories } from './trivial.js';
 
 export const UAT_CHECK = 'uat';
 
-/** Every label that passes the gate, in the order a finding reports them. */
-const PASSING_LABELS = [UAT_PASSED_LABEL, NO_UAT_NEEDED_LABEL];
-
 /**
- * Sign-offs that count only for the head they were applied to. `UAT passed`
- * says a person tested this code; `no UAT needed` says the session tested it
- * itself. Either way a new head needs testing again, even after a clean rebase.
+ * Every label that passes the gate, in the order a finding reports them. Each
+ * is head-bound (`HEAD_BOUND_SIGN_OFFS`).
  */
-export const HEAD_BOUND_SIGN_OFFS = [UAT_PASSED_LABEL, NO_UAT_NEEDED_LABEL];
+const PASSING_LABELS = HEAD_BOUND_SIGN_OFFS;
 
 function info(message: string): Finding {
   return { check: UAT_CHECK, message, effect: 'info' };
@@ -37,17 +35,48 @@ function hold(message: string): Finding {
   return { check: UAT_CHECK, message, effect: 'hold' };
 }
 
-/** Why a head-bound sign-off on the PR doesn't cover the current head, if it doesn't. */
-function staleReason(pr: PullRequestFacts, label: string): string | undefined {
-  if (!HEAD_BOUND_SIGN_OFFS.includes(label)) return undefined;
+/**
+ * Why a head-bound sign-off on the PR doesn't cover the current head, if it
+ * doesn't. `removeAt` is set only when the recorded times show the label
+ * predates the head: applied strictly before the push time and before the head
+ * commit's committer date. The push time can read late (a check suite created
+ * after the push), and a commit can't be pushed before it was committed, so the
+ * committer date bounds it from below. Then the check removes the label. Any
+ * unknown, unparseable, or tied time keeps it (docs/checks/uat.md lists the
+ * narrow gaps).
+ */
+function staleness(
+  pr: PullRequestFacts,
+  label: string,
+): { reason: string; removeAt?: string } | undefined {
+  if (!isHeadBound(label)) return undefined;
   if (pr.headPushedAt === undefined) {
-    return 'the time the current head was pushed is unknown, so it may predate the head';
+    return {
+      reason: 'the time the current head was pushed is unknown, so it may predate the head',
+    };
   }
   const appliedAt = pr.signOffs.find((signOff) => signOff.label === label)?.appliedAt;
-  if (appliedAt === undefined) return 'the time it was applied is unknown';
-  // An unparseable time compares false, so it reads as stale.
-  if (Date.parse(appliedAt) > Date.parse(pr.headPushedAt)) return undefined;
-  return 'it was applied before the current head was pushed. Once the current head is tested, remove the label and apply it again: adding a label already on the PR records nothing';
+  if (appliedAt === undefined) return { reason: 'the time it was applied is unknown' };
+  const applied = Date.parse(appliedAt);
+  // An unparseable time compares false, so it reads as stale but is kept.
+  if (applied > Date.parse(pr.headPushedAt)) return undefined;
+
+  const pushed = Date.parse(pr.headPushedAt);
+  // A commit dated after its push is forward-dated or skewed, so it bounds
+  // nothing: read it as unknown and keep the label.
+  const dated = pr.headCommittedAt === undefined ? NaN : Date.parse(pr.headCommittedAt);
+  const committed = dated <= pushed ? dated : NaN;
+  if (applied < pushed && applied < committed) {
+    return {
+      reason:
+        'it was applied before the current head was pushed, so pr-policy removes it. Apply it again once the current head has been tested; if it is still on the PR, remove it first',
+      removeAt: appliedAt,
+    };
+  }
+  return {
+    reason:
+      'it may have been applied before the current head was pushed. Once the current head is tested, remove the label and apply it again: adding a label already on the PR records nothing',
+  };
 }
 
 /**
@@ -55,34 +84,49 @@ function staleReason(pr: PullRequestFacts, label: string): string | undefined {
  * ready for review, off otherwise. A draft isn't ready for UAT, so it never
  * carries the label; an absent `draft` reads as ready.
  */
-function withNeededLabel(pr: PullRequestFacts, findings: Finding[]): BuiltInCheckResult {
+function withNeededLabel(
+  pr: PullRequestFacts,
+  findings: Finding[],
+  staleSignOffs: StaleHeadBoundSignOff[],
+): BuiltInCheckResult {
   const waiting = findings.some((finding) => finding.effect === 'hold') && pr.draft !== true;
   const flagged = pr.labels.includes(UAT_NEEDED_LABEL);
   return {
     findings,
     labelsToAdd: waiting && !flagged ? [UAT_NEEDED_LABEL] : [],
     labelsToRemove: !waiting && flagged ? [UAT_NEEDED_LABEL] : [],
+    ...(staleSignOffs.length > 0 ? { staleSignOffs } : {}),
   };
 }
 
 /** Decide the gate, and reconcile the `UAT needed` label with it. */
 export function decideUat(pr: PullRequestFacts): BuiltInCheckResult {
-  return withNeededLabel(pr, gateFindings(pr));
+  const { findings, staleSignOffs } = gateFindings(pr);
+  return withNeededLabel(pr, findings, staleSignOffs);
+}
+
+interface Gate {
+  findings: Finding[];
+  /** Stale sign-offs to remove; only a PR that needs UAT has any. */
+  staleSignOffs: StaleHeadBoundSignOff[];
 }
 
 /** The gate: trivial paths and `refactor` exempt; else a trusted, current sign-off. */
-function gateFindings(pr: PullRequestFacts): Finding[] {
+function gateFindings(pr: PullRequestFacts): Gate {
   const categories = trivialCategories(pr);
   if (categories !== undefined) {
     const kinds = categories.length > 0 ? categories.join(', ') : 'no files';
-    return [info(`No UAT needed: the PR changes only ${kinds}.`)];
+    return { findings: [info(`No UAT needed: the PR changes only ${kinds}.`)], staleSignOffs: [] };
   }
 
   // A refactor changes no behaviour, so there is nothing to user-test. The
   // title check blocks a refactor that touches a test, and a mislabeled
   // behaviour change would also lose its release, so the type is trusted here.
   if (parseTitle(pr.title)?.type === 'refactor') {
-    return [info('No UAT needed: a refactor changes no behaviour.')];
+    return {
+      findings: [info('No UAT needed: a refactor changes no behaviour.')],
+      staleSignOffs: [],
+    };
   }
   return signOffFindings(pr);
 }
@@ -90,33 +134,59 @@ function gateFindings(pr: PullRequestFacts): Finding[] {
 /**
  * Whether a trusted, current sign-off is on a PR that needs UAT. A stale
  * sign-off (older than the head) is set aside before trust is judged, so it
- * neither passes the gate nor hides a current one.
+ * neither passes the gate nor hides a current one. One the times show predates
+ * the head is planned for removal, whether or not another sign-off passes.
  */
-function signOffFindings(pr: PullRequestFacts): Finding[] {
+function signOffFindings(pr: PullRequestFacts): Gate {
   const stale = PASSING_LABELS.flatMap((label) => {
     if (!pr.labels.includes(label)) return [];
-    const reason = staleReason(pr, label);
-    return reason === undefined ? [] : [{ label, reason }];
+    const found = staleness(pr, label);
+    return found === undefined ? [] : [{ label, ...found }];
   });
+  const staleSignOffs = stale.flatMap(({ label, removeAt }) =>
+    removeAt === undefined ? [] : [{ label, appliedAt: removeAt }],
+  );
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);
   if (state.status === 'trusted') {
-    return [
-      {
-        ...info(`UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\``),
-        headline: true,
-      },
-    ];
+    const signedOff = info(
+      `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\``,
+    );
+    return { findings: [{ ...signedOff, headline: true }], staleSignOffs };
   }
 
-  const waiting = hold(
-    `Waiting for UAT. Apply (or re-apply) \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`,
-  );
+  const kept = stale.filter(({ removeAt }) => removeAt === undefined).map(({ label }) => label);
+  const waiting = hold(waitingMessage(staleSignOffs, kept));
   const why = stale.map(({ label, reason }) => info(`\`${label}\` doesn't count: ${reason}.`));
   if (state.status === 'untrusted') {
     why.push(info(`\`${state.label}\` doesn't count: ${state.reason}.`));
   }
-  return [waiting, ...why];
+  return { findings: [waiting, ...why], staleSignOffs };
+}
+
+/**
+ * The hold message, which leads the `uat` status (at most 140 characters, the
+ * Statuses API limit). When a stale sign-off is being removed it says so, so
+ * the person knows applying it again is all that's left. It is worded so it
+ * stays true if the removal is skipped; the `info` finding says what to do then.
+ * A stale sign-off that is kept is still on the PR, where applying it again
+ * records nothing, so the message asks for it to be removed first.
+ */
+function waitingMessage(
+  removed: readonly StaleHeadBoundSignOff[],
+  kept: readonly string[],
+): string {
+  if (kept.length > 0) {
+    const labels = kept.map((label) => `\`${label}\``).join(' and ');
+    const again = kept.length > 1 ? 'one' : 'it';
+    return `Waiting for UAT. Remove ${labels} and apply ${again} again once the current head is tested.`;
+  }
+  if (removed.length > 0) {
+    const labels = removed.map(({ label }) => `\`${label}\``).join(' and ');
+    const again = removed.length > 1 ? 'one' : 'it';
+    return `Waiting for UAT. The stale ${labels} ${removed.length > 1 ? 'are' : 'is'} being removed; apply ${again} again once the current head is tested.`;
+  }
+  return `Waiting for UAT. Apply \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`;
 }
 
 export const uatCheck: BuiltInCheck = {

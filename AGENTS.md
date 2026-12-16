@@ -54,14 +54,18 @@ Invariants that hold whatever a future change looks like:
   another party's labels. The only labels this package writes are ones it owns
   outright (`CI approval needed`, `UAT needed`; `OwnedLabel` in
   `src/checks/built-in.ts` types a registered check's label edits to them), and
-  the only comment is its own auto-merge arm marker. A reconciler doesn't belong
-  in this package.
+  the only comment is its own auto-merge arm marker. The one exception is
+  removing a UAT sign-off whose recorded times show it predates the current head
+  ([why](docs/decisions.md#a-stale-uat-sign-off-is-removed)), typed to
+  `HeadBoundSignOff`; it never applies one. A reconciler doesn't belong in this
+  package.
 - **Never `CI change approved`.** This package never applies it. That label is
   the human act the CI gate exists to require.
 - **Waiting on a human is a `hold`, never a `block`.** A human-gated finding
   leaves `pr-policy` pending; red is reserved for problems the author can fix.
 - **Content, not history.** A check's input is the PR's current state: its
-  content, who applied each sign-off label on it, and its current auto-merge
+  content, who applied each sign-off label on it and when (against the head's
+  push and commit times), and its current auto-merge
   request with the head pr-policy recorded it armed on (and, for a Dependabot
   rebuild, who authored and force-pushed its heads). If a rule needs review
   history, it doesn't belong here.

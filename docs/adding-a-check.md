@@ -10,7 +10,9 @@ tags: [pr-policy, checks, contributing]
 A check is a `BuiltInCheck` (`src/checks/built-in.ts`): a `name` and an async
 `evaluate` that turns `PullRequestFacts` into a `BuiltInCheckResult`: findings,
 plus edits to any label the package owns outright, which its type limits to
-`OwnedLabel`. [ci-change](checks/ci-change.md) is the reference implementation.
+`OwnedLabel`. Its `staleSignOffs` field is reserved for the
+[uat](checks/uat.md#a-stale-sign-off-is-removed) check and typed to the UAT
+sign-offs. [ci-change](checks/ci-change.md) is the reference implementation.
 
 ## Before you start
 

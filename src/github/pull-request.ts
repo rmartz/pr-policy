@@ -5,7 +5,7 @@
  * vendored `gh` transport by default, or a token-backed fetch client.
  */
 import { isWorkflowPath } from '../checks/ci-change/workflow-paths.js';
-import { HEAD_BOUND_SIGN_OFFS } from '../checks/uat/index.js';
+import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../checks/built-in.js';
 import { isManifestPath } from '../checks/title/sensitive-bump.js';
 import type { PolicyEvaluation } from '../evaluate.js';
 import type { ClientTarget } from './client.js';
@@ -13,8 +13,8 @@ import { clientOf } from './client.js';
 import type { FileChange, OpenPullRequest, PullRequestBase, PullRequestFacts } from '../policy.js';
 import { applyAutoMergeArm, gatherAutoMerge } from './auto-merge.js';
 import type { AutoMergeApi } from './auto-merge.js';
-import { gatherHeadPushedAt } from './head-push.js';
-import { gatherSignOffs } from './sign-offs.js';
+import { gatherHeadCommittedAt, gatherHeadPushedAt } from './head-push.js';
+import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
 
 export interface PullRequestTarget extends ClientTarget {
   repo: string;
@@ -150,7 +150,12 @@ export async function gatherFacts(
   // Only a head-bound sign-off needs the push time, so most PRs skip the reads.
   if (HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
     const pushedAt = await gatherHeadPushedAt(target, headSha);
-    if (pushedAt !== undefined) facts.headPushedAt = pushedAt;
+    if (pushedAt !== undefined) {
+      facts.headPushedAt = pushedAt;
+      // The commit time only bounds a known push time; without one it is unused.
+      const committedAt = await gatherHeadCommittedAt(target, headSha);
+      if (committedAt !== undefined) facts.headCommittedAt = committedAt;
+    }
   }
   return { facts, headSha };
 }
@@ -174,8 +179,9 @@ export async function openPullRequestsAtHead(
 }
 
 /**
- * Apply the edits the checks planned: the labels this package owns, and the
- * `auto-merge` check's arm record (a marker comment this package owns).
+ * Apply the edits the checks planned: the labels this package owns, the stale
+ * UAT sign-offs the `uat` check found, and the `auto-merge` check's arm record
+ * (a marker comment this package owns).
  */
 export async function applyLabelEdits(
   target: PullRequestTarget,
@@ -188,6 +194,10 @@ export async function applyLabelEdits(
   for (const label of evaluation.labelsToRemove) {
     await client.removeLabel(target.repo, target.pr, label);
   }
+  // A hosted caller's own check can list any label here; only a UAT sign-off
+  // is ever removed.
+  const stale = (evaluation.staleSignOffs ?? []).filter(({ label }) => isHeadBound(label));
+  await removeStaleSignOffs({ ...target, client }, stale);
   if (evaluation.autoMergeArm !== undefined) {
     await applyAutoMergeArm({ ...target, client }, evaluation.autoMergeArm);
   }

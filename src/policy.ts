@@ -37,6 +37,17 @@ export interface SignOff {
   appliedAt?: string;
 }
 
+/**
+ * A head-bound sign-off the `uat` check found stale (applied before the current
+ * head was pushed) and plans to remove. `appliedAt` is the `labeled` event it
+ * judged, so the caller removes the label only while that is still its latest
+ * application: a person re-applying it in between is never undone.
+ */
+export interface StaleSignOff {
+  label: string;
+  appliedAt: string;
+}
+
 /** The account that opened a PR, as GitHub reports it (`dependabot[bot]`, `Bot`). */
 export interface PullRequestAuthor {
   login: string;
@@ -182,6 +193,16 @@ export interface PullRequestFacts {
    * counts.
    */
   headPushedAt?: string;
+  /**
+   * The head commit's committer date (ISO 8601). The pusher writes it, so it
+   * never decides whether a sign-off counts. It only narrows which stale
+   * sign-off the `uat` check removes: one applied before both this and
+   * `headPushedAt`. A commit can't be pushed before it was committed, and
+   * backdating it only means fewer removals, so it is a safe lower bound where
+   * `headPushedAt` (a check suite can be created late) is not. Absent, no
+   * sign-off is removed.
+   */
+  headCommittedAt?: string;
   /** The auto-merge request, present only while auto-merge is enabled. */
   autoMerge?: AutoMergeFacts;
 }
@@ -213,12 +234,16 @@ export interface Finding {
 
 /**
  * What one check reports: its findings, plus edits to labels it owns outright.
- * A check never lists a label someone else owns.
+ * A check never lists a label someone else owns in `labelsToAdd` or
+ * `labelsToRemove`. The one exception is `staleSignOffs`: a sign-off label that
+ * no longer covers the head, which only the `uat` check removes (never adds).
  */
 export interface CheckResult {
   findings: readonly Finding[];
   labelsToAdd?: readonly string[];
   labelsToRemove?: readonly string[];
+  /** Stale head-bound sign-offs to remove (the `uat` check only). */
+  staleSignOffs?: readonly StaleSignOff[];
   /**
    * A head SHA to record as the one auto-merge is armed on, written as
    * pr-policy's own marker comment (the `auto-merge` check only).

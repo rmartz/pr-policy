@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: What pr-policy is
-description: The suite of read-only PR content classifiers behind the single required pr-policy check-run — what each check judges, what it may write (its own labels and auto-merge arm marker), and where it sits relative to merge-safety.
+description: The suite of read-only PR content classifiers behind the single required pr-policy check-run — what each check judges, what it may write (its own labels and auto-merge arm marker, and the removal of a stale UAT sign-off), and where it sits relative to merge-safety.
 tags: [pr-policy, overview, merge-gate]
 ---
 
@@ -31,7 +31,8 @@ folded into **one** [`pr-policy` check-run](check-run-contract.md).
    `success`. See [check-run-contract.md](check-run-contract.md).
 4. **Post the check-run**, mirror it to the `pr-policy` commit status the merge
    gate relies on, and write any labels a check owns outright and the
-   auto-merge arm marker comment. See
+   auto-merge arm marker comment, and remove a
+   [stale UAT sign-off](decisions.md#a-stale-uat-sign-off-is-removed). See
    [the commit status](check-run-contract.md#the-commit-status-is-what-the-gate-relies-on).
 
 `pr-policy evaluate --pr <n>` runs all four against a live PR (the plumbing

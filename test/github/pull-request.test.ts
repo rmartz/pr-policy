@@ -138,12 +138,41 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
     },
   );
 
+  it('gathers the head commit time, and leaves it absent when it cannot be read', async () => {
+    github.responses.set('repos/o/r/pulls/7', { ...PR, labels: [{ name: 'UAT passed' }] });
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    github.responses.set('repos/o/r/issues/7/events', []);
+    github.responses.set('repos/o/r/commits/head1/check-suites', {
+      check_suites: [{ created_at: '2026-10-01T12:00:00Z' }],
+    });
+    expect((await gatherFacts(target())).facts.headCommittedAt).toBeUndefined();
+    github.responses.set('repos/o/r/git/commits/head1', {
+      committer: { date: '2026-10-01T11:59:00Z' },
+    });
+    expect((await gatherFacts(target())).facts.headCommittedAt).toBe('2026-10-01T11:59:00Z');
+  });
+
+  it('skips the head commit read when the push time is unknown', async () => {
+    github.responses.set('repos/o/r/pulls/7', { ...PR, labels: [{ name: 'UAT passed' }] });
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    github.responses.set('repos/o/r/issues/7/events', []);
+    github.responses.set('repos/o/r/commits/head1/check-suites', { check_suites: [] });
+    github.responses.set('repos/o/r/git/commits/head1', {
+      committer: { date: '2026-10-01T11:59:00Z' },
+    });
+    const { facts } = await gatherFacts(target());
+    expect(facts.headPushedAt).toBeUndefined();
+    expect(facts.headCommittedAt).toBeUndefined();
+    expect(github.reads).not.toContain('repos/o/r/git/commits/head1');
+  });
+
   it('skips the push-time reads when no head-bound sign-off is on the PR', async () => {
     github.responses.set('repos/o/r/pulls/7', { ...PR, labels: [{ name: 'contained break' }] });
     github.responses.set('repos/o/r/pulls/7/files', []);
     github.responses.set('repos/o/r/issues/7/events', []);
     const { facts } = await gatherFacts(target());
     expect(facts.headPushedAt).toBeUndefined();
+    expect(facts.headCommittedAt).toBeUndefined();
   });
 
   it('gathers a person-enabled auto-merge, with the head push time it arms against', async () => {
@@ -264,6 +293,92 @@ describe.each(await transports())('applyLabelEdits over %s', (_name, makeClient)
       },
       { method: 'DELETE', path: 'repos/o/r/issues/7/labels/old%20label', body: undefined },
     ]);
+  });
+
+  const evaluation = (staleSignOffs: { label: string; appliedAt: string }[]) => ({
+    outcome: 'pending' as const,
+    title: 't',
+    summary: 's',
+    findings: [],
+    labelsToAdd: [],
+    labelsToRemove: [],
+    staleSignOffs,
+  });
+  const labeled = (label: string, at: string) => ({
+    event: 'labeled',
+    label: { name: label },
+    actor: { login: 'reed', type: 'User' },
+    created_at: at,
+  });
+  const STALE = '2026-10-01T11:30:00Z';
+  const FRESH = '2026-10-01T12:30:00Z';
+
+  it('removes a stale sign-off whose judged application is still its latest', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [labeled('UAT passed', STALE)]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'UAT passed', appliedAt: STALE }]),
+    );
+    expect(github.writes).toEqual([
+      { method: 'DELETE', path: 'repos/o/r/issues/7/labels/UAT%20passed', body: undefined },
+    ]);
+  });
+
+  it('keeps a sign-off a person applied again after the facts were read', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [
+      labeled('UAT passed', STALE),
+      labeled('UAT passed', FRESH),
+    ]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'UAT passed', appliedAt: STALE }]),
+    );
+    expect(github.writes).toEqual([]);
+  });
+
+  it('removes nothing, and warns, when the label events cannot be re-read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'no UAT needed', appliedAt: STALE }]),
+    );
+    expect(github.writes).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('`no UAT needed` was not removed'));
+    warn.mockRestore();
+  });
+
+  it('removes only the stale sign-off nobody applied again', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [
+      labeled('UAT passed', STALE),
+      labeled('no UAT needed', STALE),
+      labeled('UAT passed', FRESH),
+    ]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([
+        { label: 'UAT passed', appliedAt: STALE },
+        { label: 'no UAT needed', appliedAt: STALE },
+      ]),
+    );
+    expect(github.writes).toEqual([
+      { method: 'DELETE', path: 'repos/o/r/issues/7/labels/no%20UAT%20needed', body: undefined },
+    ]);
+  });
+
+  it('never removes a label that is not a UAT sign-off, whatever a check lists', async () => {
+    github.responses.set('repos/o/r/issues/7/events', [labeled('CI change approved', STALE)]);
+    await applyLabelEdits(
+      { repo: 'o/r', pr: 7, client: makeClient() },
+      evaluation([{ label: 'CI change approved', appliedAt: STALE }]),
+    );
+    expect(github.reads).toEqual([]);
+    expect(github.writes).toEqual([]);
+  });
+
+  it('reads nothing when there is no stale sign-off', async () => {
+    await applyLabelEdits({ repo: 'o/r', pr: 7, client: makeClient() }, evaluation([]));
+    expect(github.reads).toEqual([]);
+    expect(github.writes).toEqual([]);
   });
 
   it('records the auto-merge arm a check asked for', async () => {
