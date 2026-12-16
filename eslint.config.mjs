@@ -175,7 +175,11 @@ export default [
       'no-restricted-globals': ['error', { name: 'fetch', message: HERMETIC_MESSAGE }],
       'no-restricted-properties': [
         'error',
-        { object: 'globalThis', property: 'fetch', message: HERMETIC_MESSAGE },
+        ...['globalThis', 'global', 'window'].map((object) => ({
+          object,
+          property: 'fetch',
+          message: HERMETIC_MESSAGE,
+        })),
       ],
     },
   },

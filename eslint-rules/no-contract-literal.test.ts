@@ -74,7 +74,12 @@ ruleTester.run('no-contract-literal', noContractLiteral, {
     },
     {
       code: "const hint = 'Apply `UAT passed` once tested';",
-      errors: [{ messageId: 'literal', data: { value: 'uat passed', name: 'UAT_PASSED_LABEL' } }],
+      errors: [{ messageId: 'literal', data: { value: 'UAT passed', name: 'UAT_PASSED_LABEL' } }],
+    },
+    {
+      // In a regex every label counts, quoted or not.
+      code: 'const PASSED = /^UAT passed$/i;',
+      errors: [{ messageId: 'literal', data: { value: 'UAT passed', name: 'UAT_PASSED_LABEL' } }],
     },
     {
       code: "const map = { ['no UAT needed']: 1 };",

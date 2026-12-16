@@ -28,10 +28,10 @@ trust grant than reporting. Reading a UAT label to gate the merge is not; see
 labels it owns outright, `CI approval needed` and
 [`UAT needed`](#pr-policy-labels-prs-waiting-for-uat), and its own
 [auto-merge arm marker](#auto-merge-is-bound-to-the-change-it-was-armed-on)
-comment. The registered checks' label edits are typed
-to those two labels (`OwnedLabel`, `src/checks/built-in.ts`), so writing any
-other is a compile error; the exported `CheckResult` stays open for a hosted
-caller's own checks.
+comment. The
+registered checks' label edits are typed to those two labels (`OwnedLabel`,
+`src/checks/built-in.ts`), so writing any other is a compile error; the exported
+`CheckResult` stays open for a hosted caller's own checks.
 
 ### Title rules block; they never rename
 

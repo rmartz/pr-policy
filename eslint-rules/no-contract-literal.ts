@@ -15,18 +15,25 @@ const JUDGED: ReadonlyMap<string, string> = new Map(
     .map(([value, name]) => [value.toLowerCase(), name]),
 );
 
+// Longest first, so the marker tag wins over the `pr-policy` it starts with.
+const LONGEST_FIRST = [...JUDGED].sort(([a], [b]) => b.length - a.length);
+
 /**
- * Inside a longer string (a message, a template, a regex), a label is often
- * plain English (`No UAT needed: …`, `a breaking change`), so only two shapes
- * count there: a value with a colon (the marker tag), which no prose contains,
- * and a value quoted in backticks, which is how a message names a label.
+ * A contract value inside a longer string, as spelled there, and its constant.
+ * In a regex every judged value counts. In a message or template a label is
+ * often plain English (`No UAT needed: …`, `a breaking change`), so only two
+ * shapes count: a value with a colon (the marker tag, `autorelease: pending`),
+ * which prose doesn't contain, and a value quoted in backticks, which is how a
+ * message names a label.
  */
-function embeddedMatch(text: string): [string, string] | undefined {
+function embeddedMatch(text: string, isRegex: boolean): [string, string] | undefined {
   const lower = text.toLowerCase();
-  for (const [value, name] of JUDGED) {
-    if ((value.includes(':') && lower.includes(value)) || lower.includes(`\`${value}\``)) {
-      return [value, name];
-    }
+  for (const [value, name] of LONGEST_FIRST) {
+    const quoted = !isRegex && !value.includes(':');
+    const at = lower.indexOf(quoted ? `\`${value}\`` : value);
+    if (at === -1) continue;
+    const start = quoted ? at + 1 : at;
+    return [text.slice(start, start + value.length), name];
   }
   return undefined;
 }
@@ -59,7 +66,8 @@ function isNonValuePosition(node: TSESTree.Node): boolean {
  * constant would leave the copy behind, and a typo in the copy would not fail
  * any test. Import the constant instead. Matching ignores case, since labels
  * are compared case-insensitively. Known gaps: a single-word value (see
- * `JUDGED`), and a value used as a non-computed object key.
+ * `JUDGED`), a value used as a non-computed object key, and a label written as
+ * unquoted words inside a longer message (see `embeddedMatch`).
  */
 export const noContractLiteral = createRule({
   name: 'no-contract-literal',
@@ -81,8 +89,8 @@ export const noContractLiteral = createRule({
     }
 
     /** Reports a value found inside a longer string (a template part, a regex). */
-    function checkEmbedded(node: TSESTree.Node, text: string): void {
-      const found = embeddedMatch(text);
+    function checkEmbedded(node: TSESTree.Node, text: string, isRegex = false): void {
+      const found = embeddedMatch(text, isRegex);
       if (found !== undefined) report(node, found[0], found[1]);
     }
 
@@ -90,7 +98,7 @@ export const noContractLiteral = createRule({
       Literal(node) {
         if (isNonValuePosition(node)) return;
         if ('regex' in node && node.regex !== undefined) {
-          checkEmbedded(node, node.regex.pattern);
+          checkEmbedded(node, node.regex.pattern, true);
         } else if (typeof node.value === 'string') {
           const name = JUDGED.get(node.value.toLowerCase());
           if (name !== undefined) report(node, node.value, name);

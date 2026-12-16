@@ -34,8 +34,9 @@ function propertyName(node: TSESTree.MemberExpression): string | undefined {
  * whether the label is present (`labels.includes(UAT_PASSED_LABEL)`, a
  * comparison, a `case`) skips that trust check, so a bot or a triage-only user
  * could sign off. Where bare presence is genuinely what a rule means, say so
- * with a disable comment and its reason. A sign-off label reached through a
- * local array (`const PASSING = [UAT_PASSED_LABEL]`) is not followed.
+ * with a disable comment and its reason. Known gaps: a sign-off label reached
+ * through a local array (`const PASSING = [UAT_PASSED_LABEL]`) or a `Set` built
+ * from one, a computed or optional-chained member, and `localeCompare`.
  */
 export const requireSignOffState = createRule({
   name: 'require-sign-off-state',
