@@ -48,6 +48,16 @@ function categoryOf(kind: PathKind | undefined): TrivialCategory | undefined {
 }
 
 /**
+ * Whether a path can never need UAT, whatever changed in it. A workflow or a
+ * manifest is judged by its content, so neither counts here.
+ */
+export function isUatExemptPath(path: string): boolean {
+  const kind = pathKind(path, { workflowChanges: [], manifestChanges: [] });
+  if (kind === 'ci' || kind === 'tooling-manifest' || kind === 'runtime-manifest') return false;
+  return categoryOf(kind) !== undefined;
+}
+
+/**
  * The exempt categories this PR's paths fall in, or `undefined` when any path
  * falls outside them. A PR that touches no files is trivially exempt.
  */

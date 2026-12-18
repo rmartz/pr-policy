@@ -203,6 +203,14 @@ export interface PullRequestFacts {
    * sign-off is removed.
    */
   headCommittedAt?: string;
+  /**
+   * When the oldest head the current one only updates was pushed (ISO 8601).
+   * Every commit since is a branch update (it changes no file, or merges the
+   * base and nothing else), so a head-bound sign-off applied after this still
+   * counts. `gatherFacts` sets it only when one was applied before
+   * `headPushedAt`; absent, nothing carries over.
+   */
+  signOffsCarryFrom?: string;
   /** The auto-merge request, present only while auto-merge is enabled. */
   autoMerge?: AutoMergeFacts;
 }

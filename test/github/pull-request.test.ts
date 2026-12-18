@@ -166,6 +166,53 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
     expect(github.reads).not.toContain('repos/o/r/git/commits/head1');
   });
 
+  describe('with a sign-off applied before the head was pushed', () => {
+    beforeEach(() => {
+      const responses: Record<string, unknown> = {
+        'pulls/7': { ...PR, labels: [{ name: 'UAT passed' }] },
+        'pulls/7/files': [],
+        'issues/7/events': [labeled('UAT passed', 'reed', '2026-10-01T11:30:00Z')],
+        'commits/head1/check-suites': { check_suites: [{ created_at: '2026-10-01T12:00:00Z' }] },
+        'commits/tested/check-suites': { check_suites: [{ created_at: '2026-10-01T11:00:00Z' }] },
+        'git/commits/head1': {
+          committer: { date: '2026-10-01T11:59:00Z' },
+          tree: { sha: 't1' },
+          parents: [{ sha: 'tested' }],
+        },
+        'git/commits/tested': { tree: { sha: 't1' }, parents: [] },
+      };
+      for (const [path, value] of Object.entries(responses)) {
+        github.responses.set(`repos/o/r/${path}`, value);
+      }
+    });
+
+    it('gathers the push time of the head it carries over from', async () => {
+      const { facts } = await gatherFacts(target());
+      expect(facts.signOffsCarryFrom).toBe('2026-10-01T11:00:00.000Z');
+      expect(facts.headCommittedAt).toBe('2026-10-01T11:59:00Z');
+    });
+
+    it('keeps the label, with a warning, when a read fails', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      github.responses.delete('repos/o/r/git/commits/tested');
+      const { facts } = await gatherFacts(target());
+      expect(facts.signOffsCarryFrom).toBeUndefined();
+      // Without the commit time the check holds but removes nothing.
+      expect(facts.headCommittedAt).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('carries over'));
+      warn.mockRestore();
+    });
+
+    it('reads no history when the sign-off is newer than the head', async () => {
+      github.responses.set('repos/o/r/issues/7/events', [
+        labeled('UAT passed', 'reed', '2026-10-01T12:30:00Z'),
+      ]);
+      const { facts } = await gatherFacts(target());
+      expect(facts.signOffsCarryFrom).toBeUndefined();
+      expect(github.reads).not.toContain('repos/o/r/git/commits/tested');
+    });
+  });
+
   it('skips the push-time reads when no head-bound sign-off is on the PR', async () => {
     github.responses.set('repos/o/r/pulls/7', { ...PR, labels: [{ name: 'contained break' }] });
     github.responses.set('repos/o/r/pulls/7/files', []);

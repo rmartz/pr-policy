@@ -55,7 +55,8 @@ Invariants that hold whatever a future change looks like:
   outright (`CI approval needed`, `UAT needed`; `OwnedLabel` in
   `src/checks/built-in.ts` types a registered check's label edits to them), and
   the only comment is its own auto-merge arm marker. The one exception is
-  removing a UAT sign-off whose recorded times show it predates the current head
+  removing a UAT sign-off whose recorded times show it predates the current head,
+  with more than a branch update since
   ([why](docs/decisions.md#a-stale-uat-sign-off-is-removed)), typed to
   `HeadBoundSignOff`; it never applies one. A reconciler doesn't belong in this
   package.
@@ -65,7 +66,7 @@ Invariants that hold whatever a future change looks like:
   leaves `pr-policy` pending; red is reserved for problems the author can fix.
 - **Content, not history.** A check's input is the PR's current state: its
   content, who applied each sign-off label on it and when (against the head's
-  push and commit times), and its current auto-merge
+  push and commit times, and whether the commits since only update the branch), and its current auto-merge
   request with the head pr-policy recorded it armed on (and, for a Dependabot
   rebuild, who authored and force-pushed its heads). If a rule needs review
   history, it doesn't belong here.

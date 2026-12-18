@@ -2,13 +2,14 @@
  * Check 3: UAT sign-off. A hard merge gate that **holds by default**. A PR
  * doesn't need UAT when every path it touches is in an exempt category, or its
  * title is a `refactor`. Otherwise it passes only when a trusted person applied
- * `UAT passed` or `no UAT needed` after the current head was pushed. A missing
+ * `UAT passed` or `no UAT needed` after the current head was pushed, or before
+ * it when every commit since only updates the branch from its base. A missing
  * sign-off is a hold, never "not required", so a PR armed for auto-merge at any
  * point still waits here.
  *
  * It never applies a sign-off label. It removes one only when it is stale:
- * applied before the current head was pushed, so the person only has to apply
- * it again. The one label it adds is `UAT needed`, which it owns outright: on
+ * applied before the current head was pushed, with more than a branch update
+ * since, so the person only has to apply it again. The one label it adds is `UAT needed`, which it owns outright: on
  * while the gate holds a ready PR, off otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
@@ -35,6 +36,19 @@ function hold(message: string): Finding {
   return { check: UAT_CHECK, message, effect: 'hold' };
 }
 
+/** When `label` was last applied (epoch ms), or NaN when that is unknown. */
+function appliedTime(pr: PullRequestFacts, label: string): number {
+  return Date.parse(pr.signOffs.find((signOff) => signOff.label === label)?.appliedAt ?? '');
+}
+
+/** Whether `label` covers the head only because every commit since is a branch update. */
+function isCarried(pr: PullRequestFacts, label: string): boolean {
+  if (pr.signOffsCarryFrom === undefined) return false;
+  const applied = appliedTime(pr, label);
+  const isCurrent = pr.headPushedAt !== undefined && applied > Date.parse(pr.headPushedAt);
+  return !isCurrent && applied > Date.parse(pr.signOffsCarryFrom);
+}
+
 /**
  * Why a head-bound sign-off on the PR doesn't cover the current head, if it
  * doesn't. `removeAt` is set only when the recorded times show the label
@@ -49,7 +63,7 @@ function staleness(
   pr: PullRequestFacts,
   label: string,
 ): { reason: string; removeAt?: string } | undefined {
-  if (!isHeadBound(label)) return undefined;
+  if (!isHeadBound(label) || isCarried(pr, label)) return undefined;
   if (pr.headPushedAt === undefined) {
     return {
       reason: 'the time the current head was pushed is unknown, so it may predate the head',
@@ -149,8 +163,9 @@ function signOffFindings(pr: PullRequestFacts): Gate {
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);
   if (state.status === 'trusted') {
+    const carried = isCarried(pr, state.label) ? ', carried over a branch update' : '';
     const signedOff = info(
-      `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\``,
+      `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\`${carried}`,
     );
     return { findings: [{ ...signedOff, headline: true }], staleSignOffs };
   }

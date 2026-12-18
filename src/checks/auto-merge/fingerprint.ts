@@ -76,6 +76,31 @@ export function changeFingerprint(files: readonly CompareFile[]): string | undef
   return fingerprint(files, hunkLines);
 }
 
+/** The files left after dropping each one whose every path (old and new) is `ignored`. */
+function without(
+  files: readonly CompareFile[],
+  ignored: (path: string) => boolean,
+): readonly CompareFile[] {
+  return files.filter(
+    (file) =>
+      !ignored(file.filename) ||
+      (file.previous_filename != null && !ignored(file.previous_filename)),
+  );
+}
+
+/**
+ * The fingerprint of only what each file adds and removes, with context lines
+ * and hunk boundaries dropped and `ignored` files left out. `undefined` when the
+ * list may be truncated.
+ */
+export function changedLinesFingerprint(
+  files: readonly CompareFile[],
+  ignored: (path: string) => boolean,
+): string | undefined {
+  if (files.length >= COMPARE_FILE_LIMIT) return undefined;
+  return fingerprint(without(files, ignored), changedLines);
+}
+
 /**
  * A looser fingerprint for the Dependabot rebuild rule, used only once
  * Dependabot is proven to have made both heads: every file except a lockfile
@@ -85,11 +110,6 @@ export function changeFingerprint(files: readonly CompareFile[]): string | undef
  * `undefined` when the list may be truncated or holds only lockfiles.
  */
 export function nonLockfileFingerprint(files: readonly CompareFile[]): string | undefined {
-  if (files.length >= COMPARE_FILE_LIMIT) return undefined;
-  const kept = files.filter(
-    (file) =>
-      !isLockfile(file.filename) ||
-      (file.previous_filename != null && !isLockfile(file.previous_filename)),
-  );
-  return kept.length === 0 ? undefined : fingerprint(kept, changedLines);
+  const onlyLockfiles = without(files, isLockfile).length === 0;
+  return onlyLockfiles ? undefined : changedLinesFingerprint(files, isLockfile);
 }

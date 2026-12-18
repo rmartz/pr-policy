@@ -216,6 +216,47 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
   });
 });
 
+describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` carries over', (label) => {
+  const carried = (from: string, at = BEFORE_PUSH) => ({
+    ...appliedAt(label, at),
+    signOffsCarryFrom: from,
+  });
+
+  it('passes, keeps the label, and says so when only branch updates followed it', () => {
+    const { findings, staleSignOffs } = decideUat(carried('2026-10-01T11:00:00Z'));
+    expect(findings.map((finding) => finding.effect)).toEqual(['info']);
+    expect(findings[0]?.message).toContain('carried over a branch update');
+    expect(staleSignOffs).toBeUndefined();
+  });
+
+  it('passes even before GitHub dates the new head', () => {
+    const { headPushedAt: _unknown, ...facts } = carried('2026-10-01T11:00:00Z');
+    expect(effects(facts)).toEqual(['info']);
+  });
+
+  it.each([
+    ['before', '2026-10-01T11:40:00Z'],
+    ['in the same instant as', BEFORE_PUSH],
+  ])('is stale, and removed, when applied %s the head it would carry from', (_when, from) => {
+    const result = decideUat(carried(from));
+    expect(result.findings[0]?.effect).toBe('hold');
+    expect(result.staleSignOffs).toEqual([{ label, appliedAt: BEFORE_PUSH }]);
+  });
+
+  it('does not call a sign-off on the current head carried', () => {
+    const { findings } = decideUat(carried('2026-10-01T11:00:00Z', AFTER_PUSH));
+    expect(findings[0]?.message).not.toContain('carried');
+  });
+
+  it('still needs a trusted person', () => {
+    const facts = carried('2026-10-01T11:00:00Z');
+    expect(effects({ ...facts, signOffs: [{ label, appliedAt: BEFORE_PUSH }] })).toEqual([
+      'hold',
+      'info',
+    ]);
+  });
+});
+
 describe('decideUat — stale and current sign-offs together', () => {
   it.each([
     ['UAT passed', 'no UAT needed'],
