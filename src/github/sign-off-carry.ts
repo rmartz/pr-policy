@@ -50,8 +50,6 @@ export interface CarryHead {
  * next step's commit.
  */
 class History {
-  /** The newest landed parent commit the walk has accepted a merge of. */
-  landedParent?: string;
   private readonly commits = new Map<string, Promise<GitCommit>>();
 
   constructor(
@@ -72,13 +70,9 @@ class History {
     return known;
   }
 
-  isOnBase(sha: string): Promise<boolean> {
-    return this.isWithin(sha, this.baseRef.split('/').map(encodeURIComponent).join('/'));
-  }
-
-  /** Whether `ref` is `sha` or descends from it. */
-  async isWithin(sha: string, ref: string): Promise<boolean> {
-    const { status } = await this.read<Comparison>(`compare/${sha}...${ref}`);
+  async isOnBase(sha: string): Promise<boolean> {
+    const base = this.baseRef.split('/').map(encodeURIComponent).join('/');
+    const { status } = await this.read<Comparison>(`compare/${sha}...${base}`);
     return status === 'ahead' || status === 'identical';
   }
 
@@ -115,22 +109,18 @@ const isLandedHead: IsBaseCode = async (history, sha) =>
  * that merged into it and changed nothing more after `sha` than a branch update.
  * The second covers a stacked PR whose parent was squash-merged, so the parent's
  * own commits never reach the base. A parent that changed again after `sha`
- * landed different code, which its own sign-off covers and `sha` may not match,
- * unless this PR merged the landed version later too.
+ * landed different code, which its own sign-off covers and `sha` may not match.
+ * That holds even when this PR merged the landed version later: that merge may
+ * have kept what the parent dropped.
  */
 const isBaseCode: IsBaseCode = async (history, sha) => {
   if (await history.isOnBase(sha)) return true;
-  const { landedParent } = history;
-  if (landedParent !== undefined && (await history.isWithin(sha, landedParent))) return true;
   for (const pull of await history.landedPulls(sha)) {
     let at: string | undefined = pull.head.sha;
     for (let step = 0; step < CARRY_LIMIT && at !== undefined && at !== sha; step += 1) {
       at = await carriesFrom(history, at, isLandedHead);
     }
-    if (at === sha) {
-      history.landedParent ??= sha;
-      return true;
-    }
+    if (at === sha) return true;
   }
   return false;
 };

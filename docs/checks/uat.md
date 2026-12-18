@@ -209,8 +209,10 @@ is one of these:
 In both, a merge's second parent must be on the PR's base branch, or belong to
 another PR that merged into it and only updated its branch afterwards. The latter
 is a stacked PR's parent after its squash merge. A fix on a still-open parent
-therefore carries over too: the parent's own gate covers it. If the parent lands
-with changes the PR never merged, the sign-off goes stale then.
+therefore carries over too: the parent's own gate covers it. If the parent
+changed again after a version the PR merged since its sign-off, the sign-off goes
+stale once the parent lands, even if the PR merged the final version too: that
+merge may have kept code the parent dropped.
 
 The walk stops at the first commit that does anything else: a new commit, a
 conflict resolution that changes product lines, or a merge of another branch. A
@@ -231,10 +233,12 @@ keeps failing, remove the label and apply it again.
 - **The PR and the base misbehaving together.** Rule 2 lets in base code nobody
   tried with this PR. CI still runs on the merged code. This is the accepted cost
   ([why](../decisions.md#uat-sign-offs-carry-over-only-a-branch-update)).
-- **A merge that discards everything the base changed** (`-s ours`). The files
-  are exactly the ones tested, so UAT still holds, but merging the PR reverts the
-  base's change. That is for review, and for the
-  [auto-merge guard](auto-merge.md) when armed, since the PR's net change grows.
+- **A merge that discards everything the base changed** (`-s ours`, or keeping
+  the PR's side of the only conflict). It changes no file, so rule 1 passes it,
+  but merging the PR then undoes the base's change. If that change was a revert
+  of code an earlier update brought in, the PR adds the reverted code back. That
+  is for review, and for the [auto-merge guard](auto-merge.md) when armed, since
+  the PR's net change moves.
 - **A conflict resolved with the same lines in another place** in the file.
 - **A file-mode-only change,** which the compare API doesn't report.
 

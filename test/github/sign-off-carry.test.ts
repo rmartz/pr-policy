@@ -144,7 +144,9 @@ describe.each(await transports())('gatherSignOffsCarryFrom over %s', (_name, mak
     expect(await gather()).toBeUndefined();
   });
 
-  it('accepts an earlier version of the parent once the landed one is merged too', async () => {
+  it('does not trust a later merge of the landed parent to have dropped what it dropped', async () => {
+    // `head` merges the landed parent but keeps its own side, so `parent1`'s
+    // code, which never landed, is still in the PR.
     commit('head', 't1', 'second', 'parent2');
     commit('second', 't1', 'tested', 'parent1');
     commit('tested', 't1', 'older');
@@ -152,8 +154,10 @@ describe.each(await transports())('gatherSignOffsCarryFrom over %s', (_name, mak
     compare('parent2', 'main', [], 'diverged');
     compare('parent1', 'main', [], 'diverged');
     get('commits/parent2/pulls', [landed('parent2')]);
-    compare('parent1', 'parent2', [], 'ahead');
-    expect(await gather()).toBe(BEFORE);
+    get('commits/parent1/pulls', [landed('parent2')]);
+    commit('parent2', 'p2', 'parent1');
+    commit('parent1', 'p1', 'older');
+    expect(await gather()).toBe(AFTER);
   });
 
   it('does not date a commit by a push to another branch', async () => {
