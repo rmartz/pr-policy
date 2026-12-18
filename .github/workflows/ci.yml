@@ -75,6 +75,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: pnpm run build
+      - name: Verify npm would publish the manifest unchanged
+        run: |
+          set -euo pipefail
+          # The release runs `npm publish`, which corrects a manifest it dislikes and
+          # only warns. `pnpm publish` below never reports that. `npm pkg fix` applies
+          # the same corrections, so any diff is one the release would make.
+          npm pkg fix
+          if ! git diff --exit-code -- package.json; then
+            echo "::error file=package.json::npm would correct this manifest at publish. Run 'npm pkg fix' and commit the result."
+            exit 1
+          fi
       - name: Verify the published tarball ships every manifest entry point
         run: |
           set -euo pipefail
