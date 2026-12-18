@@ -17,7 +17,8 @@ export type OwnedLabel = typeof CI_APPROVAL_NEEDED_LABEL | typeof UAT_NEEDED_LAB
 /**
  * Sign-offs that count only for the head they were applied to. `UAT passed`
  * says a person tested this code; `no UAT needed` says the session tested it
- * itself. Either way a new head needs testing again, even after a clean rebase.
+ * itself. Either way a new head needs testing again, unless it only updates the
+ * branch from its base.
  * They are the only labels this package removes without owning, and only when
  * stale (docs/checks/uat.md).
  */

@@ -82,7 +82,8 @@ Both clients fail the same way. A read returns `null`, and a read the facts
 depend on throws rather than reading as "absent". The exceptions fail safe by
 reading as absent: a user's permission (`none`, which never passes a gate) and
 the head commit time (`headCommittedAt`, without which no stale sign-off is
-removed). The tests run every gatherer
+removed). A failed read of the commits a UAT sign-off might carry over also
+leaves that time absent, so the gate holds and the label stays. The tests run every gatherer
 over both clients against the same raw API responses.
 
 A wrapper does a little more than `pr-policy evaluate`, and the library exports

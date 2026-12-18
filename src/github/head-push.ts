@@ -29,6 +29,41 @@ function times(stamps: readonly string[]): number[] {
   return stamps.map((stamp) => Date.parse(stamp)).filter((ms) => !Number.isNaN(ms));
 }
 
+/** When the PR's head was last force-pushed (epoch ms), if ever. A failed read throws. */
+export async function gatherForcePushedAt(target: PullRequestTarget): Promise<number | undefined> {
+  const events = (await list(target, `repos/${target.repo}/issues/${target.pr}/events`)) as {
+    event: string;
+    created_at: string;
+  }[];
+  const pushes = times(
+    events.filter((event) => event.event === 'head_ref_force_pushed').map((e) => e.created_at),
+  );
+  return pushes.length === 0 ? undefined : Math.max(...pushes);
+}
+
+/**
+ * When a commit was first pushed (epoch ms), from its earliest check suite, or
+ * `undefined` when it has none. With `branch`, only suites a push to that branch
+ * created count. A failed read throws.
+ */
+export async function gatherFirstSuiteAt(
+  target: PullRequestTarget,
+  sha: string,
+  branch?: string,
+): Promise<number | undefined> {
+  const checkSuites = (await list(
+    target,
+    `repos/${target.repo}/commits/${sha}/check-suites`,
+    'check_suites',
+  )) as { created_at: string; head_branch?: string | null }[];
+  const suites = times(
+    checkSuites
+      .filter((suite) => branch === undefined || suite.head_branch === branch)
+      .map((suite) => suite.created_at),
+  );
+  return suites.length === 0 ? undefined : Math.min(...suites);
+}
+
 /**
  * When the head was pushed, or `undefined` when GitHub records neither a force
  * push nor a check suite for it. With `requireSuite`, also `undefined` while
@@ -41,22 +76,10 @@ export async function gatherHeadPushedAt(
   headSha: string,
   options: { requireSuite?: boolean } = {},
 ): Promise<string | undefined> {
-  const events = (await list(target, `repos/${target.repo}/issues/${target.pr}/events`)) as {
-    event: string;
-    created_at: string;
-  }[];
-  const forcePushes = times(
-    events.filter((event) => event.event === 'head_ref_force_pushed').map((e) => e.created_at),
-  );
-  const checkSuites = (await list(
-    target,
-    `repos/${target.repo}/commits/${headSha}/check-suites`,
-    'check_suites',
-  )) as { created_at: string }[];
-  const suites = times(checkSuites.map((suite) => suite.created_at));
-  if (options.requireSuite === true && suites.length === 0) return undefined;
-  const candidates = [...forcePushes];
-  if (suites.length > 0) candidates.push(Math.min(...suites));
+  const forced = await gatherForcePushedAt(target);
+  const suite = await gatherFirstSuiteAt(target, headSha);
+  if (options.requireSuite === true && suite === undefined) return undefined;
+  const candidates = [forced, suite].filter((at) => at !== undefined);
   if (candidates.length === 0) return undefined;
   return new Date(Math.max(...candidates)).toISOString();
 }

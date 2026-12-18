@@ -1,7 +1,7 @@
 ---
 type: Library
 title: UAT sign-off
-description: The uat check — a hard merge gate that holds every PR until its paths or a refactor title exempt it, or it carries a trusted UAT passed or no UAT needed applied after the current head was pushed — the trivial-PR rules and their fleet replay, why Dependabot PRs pass with no labels, who applies each sign-off under the session-driven process, the label actor check, the head binding and the push time it reads, the removal of a stale sign-off, the UAT needed label it keeps on PRs waiting for a sign-off, turning the gate off for a repo without UAT, and why the legacy tested alias was dropped.
+description: The uat check — a hard merge gate that holds every PR until its paths or a refactor title exempt it, or it carries a trusted UAT passed or no UAT needed applied after the current head was pushed — the trivial-PR rules and their fleet replay, why Dependabot PRs pass with no labels, who applies each sign-off under the session-driven process, the label actor check, the head binding and the push time it reads, the branch updates a sign-off carries over, the removal of a stale sign-off, the UAT needed label it keeps on PRs waiting for a sign-off, turning the gate off for a repo without UAT, and why the legacy tested alias was dropped.
 resource: src/checks/uat/index.ts
 tags: [pr-policy, uat, sign-off, merge-gate]
 ---
@@ -16,13 +16,14 @@ true.
    the title is a [`refactor`](#refactors).
 2. **`UAT passed` or `no UAT needed` is on the PR,** applied by a trusted user
    **after the current head was pushed** (see
-   [below](#sign-offs-are-bound-to-the-head)).
+   [below](#sign-offs-are-bound-to-the-head)), or before it when only
+   [branch updates](#a-sign-off-carries-over-a-branch-update) followed.
 
 A missing sign-off is a `hold`, never "not required". That's what makes the gate
 race-free: auto-merge can be armed at any point, and the merge still waits here.
 The check never applies a sign-off label. It
-[removes a stale one](#a-stale-sign-off-is-removed), so after a push the person
-only applies it again. It keeps its own
+[removes a stale one](#a-stale-sign-off-is-removed), so after a push that
+changes the PR the person only applies it again. It keeps its own
 [`UAT needed`](#uat-needed-marks-prs-waiting-for-a-sign-off) label in step with
 the verdict.
 
@@ -128,7 +129,8 @@ person".
 | Trivial                                | `info`: the categories it touches                                                                 | passes this gate |
 | Trusted sign-off label                 | `info` headline: label and who                                                                    | passes this gate |
 | Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | pending          |
-| Sign-off applied before the head       | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
+| Sign-off carried over branch updates   | `info` headline: label, who, and that it carried over                                             | passes this gate |
+| Sign-off before the head, not carried  | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
 | No sign-off label                      | `hold`                                                                                            | pending          |
 
 The caller runs on `labeled` / `unlabeled`, so applying a label re-evaluates
@@ -150,10 +152,11 @@ before the switch, so remove those by hand. See
 
 `UAT passed` and `no UAT needed` both say the current head was tested: by a
 person, or by the session for a minor change. So each counts only when it was
-applied **after the current head was pushed**. Any new head needs testing
-again, including a clean rebase. A push after the sign-off re-holds the gate
-until whoever tests re-applies the label. Why is in
-[decisions.md](../decisions.md#uat-sign-offs-dont-survive-a-new-head).
+applied **after the current head was pushed**, or when every push since was only
+a [branch update](#a-sign-off-carries-over-a-branch-update). Any other push
+after the sign-off, a rebase included, re-holds the gate until whoever tests
+re-applies the label. Why is in
+[decisions.md](../decisions.md#uat-sign-offs-carry-over-only-a-branch-update).
 
 Whether a sign-off counts compares two times GitHub records, never a commit
 date, which the pusher writes and can forge. (The commit date only narrows
@@ -181,15 +184,79 @@ by its event.
 The push time is read only while a sign-off is on the PR. A caller passing a
 facts document sets `headPushedAt` and each sign-off's `appliedAt`; without
 them, neither sign-off counts. Without `headCommittedAt`, no stale sign-off is
-removed.
+removed, and without `signOffsCarryFrom`, none carries over.
 
 PRs that [need no UAT](#trivial-prs), Dependabot's included, carry no sign-off,
 so the binding never touches them.
 
+## A sign-off carries over a branch update
+
+merge-safety makes every PR catch up with its base, so a sign-off survives a
+push that does only that. `src/github/sign-off-carry.ts` walks back from the
+head, first parent by first parent. A commit carries the sign-off over when it
+is one of these:
+
+1. **It changes no file.** Its tree is identical to its first parent's. An empty
+   commit counts; so does a merge of the base whose changes the PR already had,
+   as when a stacked parent lands.
+2. **It only merges the base.** Its second parent is the base's code, and it adds
+   and removes exactly the lines, in the same files, that the base changed since
+   the two diverged. Context lines and hunk offsets don't count, nor do files
+   that can never need UAT (docs, tests and stories, lockfiles, tooling config,
+   repo scripts, metadata). Workflows and manifests do count: whether they need
+   UAT depends on their content.
+
+In both, a merge's second parent must be on the PR's base branch, or belong to
+another PR that merged into it and only updated its branch afterwards. The latter
+is a stacked PR's parent after its squash merge. A fix on a still-open parent
+therefore carries over too: the parent's own gate covers it. If the parent
+changed again after a version the PR merged since its sign-off, the sign-off goes
+stale once the parent lands, even if the PR merged the final version too: that
+merge may have kept code the parent dropped.
+
+The walk stops at the first commit that does anything else: a new commit, a
+conflict resolution that changes product lines, or a merge of another branch. A
+sign-off counts when it was applied after a head the walk reached was pushed.
+That time (`signOffsCarryFrom`) is the head's own first check suite on the PR's
+branch; a commit pushed only to another branch has none. Nothing from before the
+PR's latest force push carries, because a dropped commit can be pushed back. So a
+**rebase never carries over**; update with a merge instead. Nor does anything on
+a fork PR whose suites don't name its branch.
+
+It fails closed. The compare API lists at most 300 files, so a larger base merge
+doesn't carry over, nor does one past 20 commits back. When GitHub can't be read,
+the gate holds but the label stays on, and the PR's next run tries again. If it
+keeps failing, remove the label and apply it again.
+
+**What it can't see,** and so lets through:
+
+- **The PR and the base misbehaving together.** Rule 2 lets in base code nobody
+  tried with this PR. CI still runs on the merged code. This is the accepted cost
+  ([why](../decisions.md#uat-sign-offs-carry-over-only-a-branch-update)).
+- **A merge that discards everything the base changed** (`-s ours`, or keeping
+  the PR's side of the only conflict). It changes no file, so rule 1 passes it,
+  but merging the PR then undoes the base's change. If that change was a revert
+  of code an earlier update brought in, the PR adds the reverted code back. That
+  is for review, and for the [auto-merge guard](auto-merge.md) when armed, since
+  the PR's net change moves.
+- **A conflict resolved with the same lines in another place** in the file.
+- **A file-mode-only change,** which the compare API doesn't report.
+
+**What it stops that is harmless:** after a stacked parent is squash-merged, a
+merge of `main` that also brings in other changes differs from what `main`
+changed, because the PR already had the parent's lines. That needs the sign-off
+again.
+
+The rules were replayed through the API over the six latest updates that cost a
+sign-off in personal-budget (PRs 851, 872 twice, 881, 904, 905), each against the
+base it had when pushed. All six carry over: three changed no file, one was a clean merge, and two had conflicts whose
+resolution changed no product line.
+
 ## A stale sign-off is removed
 
 When a `UAT passed` or `no UAT needed` was applied before the current head was
-pushed, the check removes it, so the person only applies it again once the
+pushed, and it doesn't
+[carry over](#a-sign-off-carries-over-a-branch-update), the check removes it, so the person only applies it again once the
 current head is tested. The `uat` status says so: "The stale `UAT passed` is
 being removed; apply it again once the current head is tested." A stale
 sign-off beside a current one comes off too; the current one still passes the
@@ -262,5 +329,4 @@ removes the label.
 renamed it across the fleet. With that automation gone nothing writes it, and
 the session that drives each PR applies `UAT passed` directly, so the same major
 release dropped it. An open PR that carries only `tested` holds until
-`UAT passed` is applied, which a head-bound sign-off needs after any push
-anyway.
+`UAT passed` is applied.

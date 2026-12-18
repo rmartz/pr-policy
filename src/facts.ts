@@ -167,8 +167,8 @@ function parseAutoMerge(value: unknown): AutoMergeFacts | undefined {
 /**
  * Parse and validate a JSON facts document into `PullRequestFacts`.
  * `workflowChanges`, `manifestChanges`, and `signOffs` are optional and default
- * to none; `body`, `author`, `base`, `draft`, `headPushedAt`, and
- * `headCommittedAt` are optional and stay absent, as does `autoMerge`
+ * to none; `body`, `author`, `base`, `draft`, `headPushedAt`,
+ * `headCommittedAt`, and `signOffsCarryFrom` are optional and stay absent, as does `autoMerge`
  * (auto-merge off). With no `signOffs`, no sign-off label counts, and with no
  * `headPushedAt`, no UAT sign-off does: trust fails closed.
  */
@@ -190,6 +190,7 @@ export function parseFacts(raw: string): PullRequestFacts {
     signOffs,
     headPushedAt,
     headCommittedAt,
+    signOffsCarryFrom,
     autoMerge,
   } = parsed as Record<string, unknown>;
   if (typeof title !== 'string') throw new Error('facts.title must be a string');
@@ -197,6 +198,9 @@ export function parseFacts(raw: string): PullRequestFacts {
   if (!isOptionalString(headPushedAt)) throw new Error('facts.headPushedAt must be a string');
   if (!isOptionalString(headCommittedAt)) {
     throw new Error('facts.headCommittedAt must be a string');
+  }
+  if (!isOptionalString(signOffsCarryFrom)) {
+    throw new Error('facts.signOffsCarryFrom must be a string');
   }
   if (draft !== undefined && typeof draft !== 'boolean') {
     throw new Error('facts.draft must be a boolean');
@@ -219,6 +223,7 @@ export function parseFacts(raw: string): PullRequestFacts {
   if (draft !== undefined) pr.draft = draft;
   if (headPushedAt !== undefined) pr.headPushedAt = headPushedAt;
   if (headCommittedAt !== undefined) pr.headCommittedAt = headCommittedAt;
+  if (signOffsCarryFrom !== undefined) pr.signOffsCarryFrom = signOffsCarryFrom;
   const parsedAutoMerge = parseAutoMerge(autoMerge);
   if (parsedAutoMerge !== undefined) pr.autoMerge = parsedAutoMerge;
   return pr;

@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Design decisions
-description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head, why a stale UAT sign-off is removed, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
+description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head but carry over a branch update, why a stale UAT sign-off is removed, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
 tags: [pr-policy, design, decisions]
 ---
 
@@ -419,19 +419,40 @@ The policy changed as it moved:
 merge-safety has since removed its barrier (rmartz/merge-safety#80), so this
 check is the only one. See [checks/base-branch.md](checks/base-branch.md).
 
-### UAT sign-offs don't survive a new head
+### UAT sign-offs carry over only a branch update
 
-A new head needs testing again. `UAT passed` and `no UAT needed` each count only
-when applied after the current head was pushed (rmartz/pr-policy#87 for
-`UAT passed`). That holds even for a clean rebase: an approval judges the diff,
-but UAT judges the running code, and a rebase changes the code it runs with.
+A new head needs testing again, unless it only updates the branch from its base.
+`UAT passed` and `no UAT needed` each count when applied after the current head
+was pushed (rmartz/pr-policy#87 for `UAT passed`), or when every commit since
+changes no file or merges the base and nothing else.
+
+Until then every push ended a sign-off, a clean update included, on the ground
+that UAT judges the running code and an update changes the code it runs with. In
+practice that made UAT on several PRs a loop: merge-safety makes each PR catch up
+whenever another merges, so finishing one PR's UAT undid the last one's. Half of
+the sign-offs lost that way covered byte-identical files. The user chose to
+accept the rest of the risk, that a PR misbehaves only beside something that just
+landed, and leave it to CI.
+
+Two narrower rules were rejected after replaying them on those PRs:
+
+- **Trust merges GitHub made.** Sessions merge the base locally and push, so it
+  would have saved none.
+- **Compare the PR's net change, as the
+  [auto-merge guard](#auto-merge-is-bound-to-the-change-it-was-armed-on) does.**
+  A stacked parent landing, or a base change beside a hunk, moves the net change,
+  so it would have saved one in six. The rule judges what the merge commit
+  brought in instead.
+
+The rules and their limits are in
+[checks/uat.md](checks/uat.md#a-sign-off-carries-over-a-branch-update).
 
 `no UAT needed` was first left unbound, as a judgment of what kind of change the
 PR is. The retired PR automation stripped a stale waiver, and without it the
 session had to remember to remove one. Under the session-driven process the waiver
 means the session tested a minor change's current head and recorded the
 evidence, which is a statement about the code, like `UAT passed`. Binding it
-makes the gate enforce that: a push after the waiver re-holds `uat` until the
+makes the gate enforce that: a push that changes the PR after the waiver re-holds `uat` until the
 session re-tests and re-applies it. PRs that need no UAT carry no label, so
 Dependabot and other path- or title-exempt PRs are unaffected.
 
@@ -449,12 +470,11 @@ label on the PR now, so the rule stays inside "content, not history". See
 
 ### A stale UAT sign-off is removed
 
-A [head-bound sign-off](#uat-sign-offs-dont-survive-a-new-head) applied before
-the current head was pushed doesn't count, but it stayed on the PR. Adding a
+A [head-bound sign-off](#uat-sign-offs-carry-over-only-a-branch-update) applied before
+the current head was pushed, and not
+carried over, doesn't count, but it stayed on the PR. Adding a
 label the PR already has records no `labeled` event, so to sign off again a
 person first had to notice the label was stale, remove it, then apply it again.
-merge-safety makes every PR catch up with `main`, so that happened on every
-update.
 
 So the `uat` check removes a stale `UAT passed` or `no UAT needed`, and the
 person only applies it again. Both labels share the same binding, so both are
@@ -491,7 +511,7 @@ holds a draft; only the label waits. See
 renamed it across the fleet. With that automation gone nothing writes it, and
 the session applies `UAT passed` directly. The major release that removed the
 status path was the cheapest point to drop it: a PR that still carries only `tested` waits
-for `UAT passed`, which a head-bound sign-off needs after any push anyway.
+for `UAT passed`.
 
 ### Auto-merge is bound to the change it was armed on
 

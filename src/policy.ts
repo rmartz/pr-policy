@@ -39,7 +39,7 @@ export interface SignOff {
 
 /**
  * A head-bound sign-off the `uat` check found stale (applied before the current
- * head was pushed) and plans to remove. `appliedAt` is the `labeled` event it
+ * head was pushed, and not carried over) and plans to remove. `appliedAt` is the `labeled` event it
  * judged, so the caller removes the label only while that is still its latest
  * application: a person re-applying it in between is never undone.
  */
@@ -203,6 +203,14 @@ export interface PullRequestFacts {
    * sign-off is removed.
    */
   headCommittedAt?: string;
+  /**
+   * When the oldest head the current one only updates was pushed (ISO 8601).
+   * Every commit since is a branch update (it changes no file, or merges the
+   * base and nothing else), so a head-bound sign-off applied after this still
+   * counts. `gatherFacts` sets it only when one was applied before
+   * `headPushedAt`; absent, nothing carries over.
+   */
+  signOffsCarryFrom?: string;
   /** The auto-merge request, present only while auto-merge is enabled. */
   autoMerge?: AutoMergeFacts;
 }

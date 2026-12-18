@@ -14,6 +14,7 @@ import type { FileChange, OpenPullRequest, PullRequestBase, PullRequestFacts } f
 import { applyAutoMergeArm, gatherAutoMerge } from './auto-merge.js';
 import type { AutoMergeApi } from './auto-merge.js';
 import { gatherHeadCommittedAt, gatherHeadPushedAt } from './head-push.js';
+import { gatherSignOffsCarryFrom, type CarryHead } from './sign-off-carry.js';
 import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
 
 export interface PullRequestTarget extends ClientTarget {
@@ -26,7 +27,7 @@ interface PrApiShape {
   body: string | null;
   draft: boolean;
   user: { login: string; type: string };
-  head: { sha: string };
+  head: { sha: string; ref: string };
   base: { ref: string; sha: string; repo: { default_branch: string } };
   labels: { name: string }[];
   /** `null` while auto-merge is off. */
@@ -88,6 +89,36 @@ async function gatherBase(target: PullRequestTarget, view: PrApiShape): Promise<
     }),
   );
   return { branch, defaultBranch, headOf };
+}
+
+/**
+ * Set how far back a head-bound sign-off carries over, when one was applied
+ * before the head was pushed. A failed read can't tell a stale sign-off from a
+ * carried one, so it also drops `headCommittedAt`: the gate holds, but the
+ * label stays on and the PR's next run tries again.
+ */
+async function gatherCarry(
+  target: PullRequestTarget,
+  facts: PullRequestFacts,
+  head: CarryHead,
+): Promise<void> {
+  const pushed = facts.headPushedAt === undefined ? NaN : Date.parse(facts.headPushedAt);
+  const older = facts.signOffs
+    .filter(({ label }) => isHeadBound(label))
+    .map(({ appliedAt }) => Date.parse(appliedAt ?? ''))
+    .filter((applied) => !Number.isNaN(applied) && !(applied > pushed));
+  if (older.length === 0) return;
+  try {
+    const oldest = new Date(Math.min(...older)).toISOString();
+    const since = await gatherSignOffsCarryFrom(target, head, oldest);
+    if (since !== undefined) facts.signOffsCarryFrom = since;
+  } catch (error) {
+    delete facts.headCommittedAt;
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `::warning::could not tell whether the UAT sign-off on ${target.repo}#${target.pr} carries over, so it is kept but doesn't count: ${reason}`,
+    );
+  }
 }
 
 /**
@@ -156,6 +187,7 @@ export async function gatherFacts(
       const committedAt = await gatherHeadCommittedAt(target, headSha);
       if (committedAt !== undefined) facts.headCommittedAt = committedAt;
     }
+    await gatherCarry(target, facts, { sha: headSha, ref: view.head.ref, baseRef: view.base.ref });
   }
   return { facts, headSha };
 }
