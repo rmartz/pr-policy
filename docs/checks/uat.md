@@ -130,7 +130,7 @@ person".
 | Trusted sign-off label                 | `info` headline: label and who                                                                    | passes this gate |
 | Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | pending          |
 | Sign-off carried over branch updates   | `info` headline: label, who, and that it carried over                                             | passes this gate |
-| Sign-off applied before the head       | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
+| Sign-off before the head, not carried  | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
 | No sign-off label                      | `hold`                                                                                            | pending          |
 
 The caller runs on `labeled` / `unlabeled`, so applying a label re-evaluates
@@ -207,26 +207,34 @@ is one of these:
    UAT depends on their content.
 
 In both, a merge's second parent must be on the PR's base branch, or belong to
-another PR that merged into it. The latter is a stacked PR's parent after its
-squash merge. A fix pushed to a still-open parent therefore carries over too:
-the parent's own gate covers it.
+another PR that merged into it and only updated its branch afterwards. The latter
+is a stacked PR's parent after its squash merge. A fix on a still-open parent
+therefore carries over too: the parent's own gate covers it. If the parent lands
+with changes the PR never merged, the sign-off goes stale then.
 
 The walk stops at the first commit that does anything else: a new commit, a
 conflict resolution that changes product lines, or a merge of another branch. A
 sign-off counts when it was applied after a head the walk reached was pushed.
-That time (`signOffsCarryFrom`) is the head's own first check suite, or the PR's
-latest force push if later, because a force push can drop the tested head from
-the history. So a **rebase never carries over**; update with a merge instead.
+That time (`signOffsCarryFrom`) is the head's own first check suite on the PR's
+branch; a commit pushed only to another branch has none. Nothing from before the
+PR's latest force push carries, because a dropped commit can be pushed back. So a
+**rebase never carries over**; update with a merge instead. Nor does anything on
+a fork PR whose suites don't name its branch.
 
 It fails closed. The compare API lists at most 300 files, so a larger base merge
 doesn't carry over, nor does one past 20 commits back. When GitHub can't be read,
-the gate holds but the label stays on, and the PR's next run tries again.
+the gate holds but the label stays on, and the PR's next run tries again. If it
+keeps failing, remove the label and apply it again.
 
 **What it can't see,** and so lets through:
 
 - **The PR and the base misbehaving together.** Rule 2 lets in base code nobody
   tried with this PR. CI still runs on the merged code. This is the accepted cost
   ([why](../decisions.md#uat-sign-offs-carry-over-only-a-branch-update)).
+- **A merge that discards everything the base changed** (`-s ours`). The files
+  are exactly the ones tested, so UAT still holds, but merging the PR reverts the
+  base's change. That is for review, and for the
+  [auto-merge guard](auto-merge.md) when armed, since the PR's net change grows.
 - **A conflict resolved with the same lines in another place** in the file.
 - **A file-mode-only change,** which the compare API doesn't report.
 
@@ -236,8 +244,8 @@ changed, because the PR already had the parent's lines. That needs the sign-off
 again.
 
 The rules were replayed through the API over the six latest updates that cost a
-sign-off in personal-budget (PRs 851, 872 twice, 881, 904, 905). All six carry
-over: three changed no file, one was a clean merge, and two had conflicts whose
+sign-off in personal-budget (PRs 851, 872 twice, 881, 904, 905), each against the
+base it had when pushed. All six carry over: three changed no file, one was a clean merge, and two had conflicts whose
 resolution changed no product line.
 
 ## A stale sign-off is removed
@@ -317,5 +325,4 @@ removes the label.
 renamed it across the fleet. With that automation gone nothing writes it, and
 the session that drives each PR applies `UAT passed` directly, so the same major
 release dropped it. An open PR that carries only `tested` holds until
-`UAT passed` is applied, which a head-bound sign-off needs after any push
-anyway.
+`UAT passed` is applied.

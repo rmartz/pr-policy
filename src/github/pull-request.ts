@@ -14,7 +14,7 @@ import type { FileChange, OpenPullRequest, PullRequestBase, PullRequestFacts } f
 import { applyAutoMergeArm, gatherAutoMerge } from './auto-merge.js';
 import type { AutoMergeApi } from './auto-merge.js';
 import { gatherHeadCommittedAt, gatherHeadPushedAt } from './head-push.js';
-import { gatherSignOffsCarryFrom } from './sign-off-carry.js';
+import { gatherSignOffsCarryFrom, type CarryHead } from './sign-off-carry.js';
 import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
 
 export interface PullRequestTarget extends ClientTarget {
@@ -27,7 +27,7 @@ interface PrApiShape {
   body: string | null;
   draft: boolean;
   user: { login: string; type: string };
-  head: { sha: string };
+  head: { sha: string; ref: string };
   base: { ref: string; sha: string; repo: { default_branch: string } };
   labels: { name: string }[];
   /** `null` while auto-merge is off. */
@@ -100,7 +100,7 @@ async function gatherBase(target: PullRequestTarget, view: PrApiShape): Promise<
 async function gatherCarry(
   target: PullRequestTarget,
   facts: PullRequestFacts,
-  head: { sha: string; baseRef: string },
+  head: CarryHead,
 ): Promise<void> {
   const pushed = facts.headPushedAt === undefined ? NaN : Date.parse(facts.headPushedAt);
   const older = facts.signOffs
@@ -187,7 +187,7 @@ export async function gatherFacts(
       const committedAt = await gatherHeadCommittedAt(target, headSha);
       if (committedAt !== undefined) facts.headCommittedAt = committedAt;
     }
-    await gatherCarry(target, facts, { sha: headSha, baseRef: view.base.ref });
+    await gatherCarry(target, facts, { sha: headSha, ref: view.head.ref, baseRef: view.base.ref });
   }
   return { facts, headSha };
 }

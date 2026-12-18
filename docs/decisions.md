@@ -511,7 +511,7 @@ holds a draft; only the label waits. See
 renamed it across the fleet. With that automation gone nothing writes it, and
 the session applies `UAT passed` directly. The major release that removed the
 status path was the cheapest point to drop it: a PR that still carries only `tested` waits
-for `UAT passed`, which a head-bound sign-off needs after any push anyway.
+for `UAT passed`.
 
 ### Auto-merge is bound to the change it was armed on
 

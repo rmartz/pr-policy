@@ -43,18 +43,24 @@ export async function gatherForcePushedAt(target: PullRequestTarget): Promise<nu
 
 /**
  * When a commit was first pushed (epoch ms), from its earliest check suite, or
- * `undefined` when it has none. A failed read throws.
+ * `undefined` when it has none. With `branch`, only suites a push to that branch
+ * created count. A failed read throws.
  */
 export async function gatherFirstSuiteAt(
   target: PullRequestTarget,
   sha: string,
+  branch?: string,
 ): Promise<number | undefined> {
   const checkSuites = (await list(
     target,
     `repos/${target.repo}/commits/${sha}/check-suites`,
     'check_suites',
-  )) as { created_at: string }[];
-  const suites = times(checkSuites.map((suite) => suite.created_at));
+  )) as { created_at: string; head_branch?: string | null }[];
+  const suites = times(
+    checkSuites
+      .filter((suite) => branch === undefined || suite.head_branch === branch)
+      .map((suite) => suite.created_at),
+  );
   return suites.length === 0 ? undefined : Math.min(...suites);
 }
 

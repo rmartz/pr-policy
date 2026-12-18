@@ -17,7 +17,7 @@ const PR = {
   body: null,
   draft: true,
   user: { login: 'dependabot[bot]', type: 'Bot' },
-  head: { sha: 'head1' },
+  head: { sha: 'head1', ref: 'feat' },
   base: { ref: 'main', repo: { default_branch: 'main' } },
   labels: [{ name: 'DevOps' }],
 };
@@ -173,7 +173,9 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
         'pulls/7/files': [],
         'issues/7/events': [labeled('UAT passed', 'reed', '2026-10-01T11:30:00Z')],
         'commits/head1/check-suites': { check_suites: [{ created_at: '2026-10-01T12:00:00Z' }] },
-        'commits/tested/check-suites': { check_suites: [{ created_at: '2026-10-01T11:00:00Z' }] },
+        'commits/tested/check-suites': {
+          check_suites: [{ created_at: '2026-10-01T11:00:00Z', head_branch: 'feat' }],
+        },
         'git/commits/head1': {
           committer: { date: '2026-10-01T11:59:00Z' },
           tree: { sha: 't1' },
@@ -201,6 +203,25 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
       expect(facts.headCommittedAt).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('carries over'));
       warn.mockRestore();
+    });
+
+    it('reaches back to the older of two sign-offs', async () => {
+      const labels = [{ name: 'UAT passed' }, { name: 'no UAT needed' }];
+      github.responses.set('repos/o/r/pulls/7', { ...PR, labels });
+      github.responses.set('repos/o/r/issues/7/events', [
+        labeled('UAT passed', 'reed', '2026-10-01T10:30:00Z'),
+        labeled('no UAT needed', 'reed', '2026-10-01T11:30:00Z'),
+      ]);
+      github.responses.set('repos/o/r/git/commits/tested', {
+        tree: { sha: 't1' },
+        parents: [{ sha: 'first' }],
+      });
+      github.responses.set('repos/o/r/git/commits/first', { tree: { sha: 't1' }, parents: [] });
+      github.responses.set('repos/o/r/commits/first/check-suites', {
+        check_suites: [{ created_at: '2026-10-01T10:00:00Z', head_branch: 'feat' }],
+      });
+      const { facts } = await gatherFacts(target());
+      expect(facts.signOffsCarryFrom).toBe('2026-10-01T10:00:00.000Z');
     });
 
     it('reads no history when the sign-off is newer than the head', async () => {

@@ -39,7 +39,7 @@ export interface SignOff {
 
 /**
  * A head-bound sign-off the `uat` check found stale (applied before the current
- * head was pushed) and plans to remove. `appliedAt` is the `labeled` event it
+ * head was pushed, and not carried over) and plans to remove. `appliedAt` is the `labeled` event it
  * judged, so the caller removes the label only while that is still its latest
  * application: a person re-applying it in between is never undone.
  */

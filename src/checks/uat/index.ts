@@ -147,7 +147,7 @@ function gateFindings(pr: PullRequestFacts): Gate {
 
 /**
  * Whether a trusted, current sign-off is on a PR that needs UAT. A stale
- * sign-off (older than the head) is set aside before trust is judged, so it
+ * sign-off (older than the head, and not carried over) is set aside before trust is judged, so it
  * neither passes the gate nor hides a current one. One the times show predates
  * the head is planned for removal, whether or not another sign-off passes.
  */
