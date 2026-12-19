@@ -115,7 +115,8 @@ it.
 applied before the current head was pushed, with more than a
 [branch update](checks/uat.md#a-sign-off-carries-over-a-branch-update) since, so
 the person just applies it again
-([why](decisions.md#a-stale-uat-sign-off-is-removed)). Either one,
+([why](decisions.md#a-stale-uat-sign-off-is-removed)). A repo can make that
+[stricter or turn it off](checks/uat.md#how-strictly-a-sign-off-goes-stale). Either one,
 applied by a trusted user after the current head was pushed, or carried over
 branch updates since, passes the
 [UAT gate](checks/uat.md). `UAT passed` is the statement that a person tested

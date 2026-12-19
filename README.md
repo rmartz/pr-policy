@@ -42,6 +42,7 @@ pr-policy evaluate --pr 12 --repo rmartz/pr-policy            # post the check-r
 pr-policy evaluate --pr 12 --repo rmartz/pr-policy --json     # evaluate only, change nothing
 pr-policy evaluate --facts pr.json                            # offline, from a JSON facts file
 pr-policy evaluate --pr 12 --repo rmartz/pr-policy --skip-uat # for a repo with no UAT
+pr-policy evaluate --pr 12 --stale-uat strict                # every push makes a UAT sign-off stale
 pr-policy evaluate --sha <sha> --repo rmartz/pr-policy        # re-run every open PR at that head
 ```
 

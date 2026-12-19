@@ -3,7 +3,8 @@
  * doesn't need UAT when every path it touches is in an exempt category, or its
  * title is a `refactor`. Otherwise it passes only when a trusted person applied
  * `UAT passed` or `no UAT needed` after the current head was pushed, or before
- * it when every commit since only updates the branch from its base. A missing
+ * it when every commit since only updates the branch from its base. A repo can
+ * make that binding stricter or drop it (`stale-mode.ts`). A missing
  * sign-off is a hold, never "not required", so a PR armed for auto-merge at any
  * point still waits here.
  *
@@ -18,6 +19,8 @@ import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../built-in.js';
 import type { BuiltInCheck, BuiltInCheckResult, StaleHeadBoundSignOff } from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
+import { DEFAULT_STALE_UAT } from './stale-mode.js';
+import type { StaleUatMode } from './stale-mode.js';
 import { trivialCategories } from './trivial.js';
 
 export const UAT_CHECK = 'uat';
@@ -50,8 +53,8 @@ function isCarried(pr: PullRequestFacts, label: string): boolean {
 }
 
 /**
- * Why a head-bound sign-off on the PR doesn't cover the current head, if it
- * doesn't. `removeAt` is set only when the recorded times show the label
+ * Why a head-bound sign-off on the PR doesn't cover the current head under
+ * `mode`, if it doesn't. `removeAt` is set only when the recorded times show the label
  * predates the head: applied strictly before the push time and before the head
  * commit's committer date. The push time can read late (a check suite created
  * after the push), and a commit can't be pushed before it was committed, so the
@@ -62,8 +65,10 @@ function isCarried(pr: PullRequestFacts, label: string): boolean {
 function staleness(
   pr: PullRequestFacts,
   label: string,
+  mode: StaleUatMode,
 ): { reason: string; removeAt?: string } | undefined {
-  if (!isHeadBound(label) || isCarried(pr, label)) return undefined;
+  if (!isHeadBound(label) || mode === 'disabled') return undefined;
+  if (mode !== 'strict' && isCarried(pr, label)) return undefined;
   if (pr.headPushedAt === undefined) {
     return {
       reason: 'the time the current head was pushed is unknown, so it may predate the head',
@@ -114,8 +119,11 @@ function withNeededLabel(
 }
 
 /** Decide the gate, and reconcile the `UAT needed` label with it. */
-export function decideUat(pr: PullRequestFacts): BuiltInCheckResult {
-  const { findings, staleSignOffs } = gateFindings(pr);
+export function decideUat(
+  pr: PullRequestFacts,
+  mode: StaleUatMode = DEFAULT_STALE_UAT,
+): BuiltInCheckResult {
+  const { findings, staleSignOffs } = gateFindings(pr, mode);
   return withNeededLabel(pr, findings, staleSignOffs);
 }
 
@@ -126,7 +134,7 @@ interface Gate {
 }
 
 /** The gate: trivial paths and `refactor` exempt; else a trusted, current sign-off. */
-function gateFindings(pr: PullRequestFacts): Gate {
+function gateFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
   const categories = trivialCategories(pr);
   if (categories !== undefined) {
     const kinds = categories.length > 0 ? categories.join(', ') : 'no files';
@@ -142,7 +150,14 @@ function gateFindings(pr: PullRequestFacts): Gate {
       staleSignOffs: [],
     };
   }
-  return signOffFindings(pr);
+  return signOffFindings(pr, mode);
+}
+
+/** What a passing sign-off says when it was applied before the current head. */
+function olderHeadNote(pr: PullRequestFacts, label: string, mode: StaleUatMode): string {
+  if (isCarried(pr, label)) return ', carried over a branch update';
+  const outdated = mode === 'disabled' && staleness(pr, label, DEFAULT_STALE_UAT) !== undefined;
+  return outdated ? ', though the PR may have changed since' : '';
 }
 
 /**
@@ -151,10 +166,10 @@ function gateFindings(pr: PullRequestFacts): Gate {
  * neither passes the gate nor hides a current one. One the times show predates
  * the head is planned for removal, whether or not another sign-off passes.
  */
-function signOffFindings(pr: PullRequestFacts): Gate {
+function signOffFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
   const stale = PASSING_LABELS.flatMap((label) => {
     if (!pr.labels.includes(label)) return [];
-    const found = staleness(pr, label);
+    const found = staleness(pr, label, mode);
     return found === undefined ? [] : [{ label, ...found }];
   });
   const staleSignOffs = stale.flatMap(({ label, removeAt }) =>
@@ -163,9 +178,9 @@ function signOffFindings(pr: PullRequestFacts): Gate {
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);
   if (state.status === 'trusted') {
-    const carried = isCarried(pr, state.label) ? ', carried over a branch update' : '';
+    const note = olderHeadNote(pr, state.label, mode);
     const signedOff = info(
-      `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\`${carried}`,
+      `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\`${note}`,
     );
     return { findings: [{ ...signedOff, headline: true }], staleSignOffs };
   }
@@ -204,7 +219,9 @@ function waitingMessage(
   return `Waiting for UAT. Apply \`${UAT_PASSED_LABEL}\` once a person has tested the current head, or \`${NO_UAT_NEEDED_LABEL}\` once a minor change's current head has been tested and the evidence recorded on the PR.`;
 }
 
-export const uatCheck: BuiltInCheck = {
-  name: UAT_CHECK,
-  evaluate: async (pr: PullRequestFacts) => decideUat(pr),
-};
+/** The `uat` check with sign-offs going stale as `mode` says. */
+export function uatCheckFor(mode: StaleUatMode): BuiltInCheck {
+  return { name: UAT_CHECK, evaluate: async (pr: PullRequestFacts) => decideUat(pr, mode) };
+}
+
+export const uatCheck: BuiltInCheck = uatCheckFor(DEFAULT_STALE_UAT);

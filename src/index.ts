@@ -66,6 +66,7 @@ export {
   RELEASE_PLEASE_PENDING_LABEL,
   UAT_NEEDED_LABEL,
 } from './contract.js';
+export { STALE_UAT_MODES, parseStaleUat, type StaleUatMode } from './checks/uat/stale-mode.js';
 export { evaluatePolicy, type PolicyEvaluation } from './evaluate.js';
 export { parseFacts } from './facts.js';
 export {

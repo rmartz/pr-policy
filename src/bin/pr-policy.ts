@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { selectChecks } from '../checks/index.js';
+import { parseStaleUat } from '../checks/uat/stale-mode.js';
 import { evaluatePolicy } from '../evaluate.js';
 import { parseFacts } from '../facts.js';
 import { postVerdict } from '../github/check-run.js';
@@ -11,9 +12,10 @@ import { applyLabelEdits, gatherFacts, openPullRequestsAtHead } from '../github/
 import { resolveRepoTarget } from '../lib/github.js';
 
 const USAGE = `Usage:
-  pr-policy evaluate --pr <n> [--repo <owner/repo>] [--json] [--skip-uat]
-  pr-policy evaluate --sha <sha> [--repo <owner/repo>] [--json] [--skip-uat]
-  pr-policy evaluate --facts <path|-> [--skip-uat]
+  pr-policy evaluate --pr <n> [--repo <owner/repo>] [--json] [<policy>]
+  pr-policy evaluate --sha <sha> [--repo <owner/repo>] [--json] [<policy>]
+  pr-policy evaluate --facts <path|-> [<policy>]
+  <policy>: [--skip-uat] [--stale-uat <disabled|standard|strict>]
 
 --pr     Evaluate a live PR, post the pr-policy check-run and commit status on
          its head, and apply the label edits the checks planned. --json
@@ -23,7 +25,10 @@ const USAGE = `Usage:
 --facts  Evaluate an offline JSON facts document ("-" reads stdin) and print
          the evaluation. Exits 1 only on "failure" ("pending" exits 0).
 --skip-uat
-         Don't run the UAT gate, for a repo with no user-acceptance testing.`;
+         Don't run the UAT gate, for a repo with no user-acceptance testing.
+--stale-uat
+         When a push makes a UAT sign-off stale: never (disabled), unless it
+         only updates the branch (standard, the default), or always (strict).`;
 
 async function readInput(path: string): Promise<string> {
   if (path !== '-') return readFile(path, 'utf8');
@@ -43,6 +48,7 @@ async function main(argv: readonly string[]): Promise<number> {
       repo: { type: 'string' },
       json: { type: 'boolean' },
       'skip-uat': { type: 'boolean' },
+      'stale-uat': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -54,7 +60,11 @@ async function main(argv: readonly string[]): Promise<number> {
     console.error(USAGE);
     return 2;
   }
-  const checks = selectChecks({ skipUat: values['skip-uat'] });
+  const staleUat = values['stale-uat'];
+  const checks = selectChecks({
+    skipUat: values['skip-uat'],
+    staleUat: staleUat === undefined ? undefined : parseStaleUat(staleUat),
+  });
 
   if (values.facts !== undefined) {
     const evaluation = await evaluatePolicy(parseFacts(await readInput(values.facts)), checks);
