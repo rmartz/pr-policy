@@ -7,8 +7,6 @@
 import { isWorkflowPath } from '../checks/ci-change/workflow-paths.js';
 import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../checks/built-in.js';
 import { isManifestPath } from '../checks/title/sensitive-bump.js';
-import { DEFAULT_STALE_UAT, parseStaleUat } from '../checks/uat/stale-mode.js';
-import type { StaleUatMode } from '../checks/uat/stale-mode.js';
 import type { PolicyEvaluation } from '../evaluate.js';
 import type { ClientTarget } from './client.js';
 import { clientOf } from './client.js';
@@ -96,8 +94,9 @@ async function gatherBase(target: PullRequestTarget, view: PrApiShape): Promise<
 /**
  * Set how far back a head-bound sign-off carries over, when one was applied
  * before the head was pushed. A failed read can't tell a stale sign-off from a
- * carried one, so it also drops `headCommittedAt`: the gate holds, but the
- * label stays on and the PR's next run tries again.
+ * carried one, so it is recorded as `signOffsCarryUnknown` and the `uat` check
+ * decides: where that matters the gate holds, but the label stays on and the
+ * PR's next run tries again.
  */
 async function gatherCarry(
   target: PullRequestTarget,
@@ -115,10 +114,10 @@ async function gatherCarry(
     const since = await gatherSignOffsCarryFrom(target, head, oldest);
     if (since !== undefined) facts.signOffsCarryFrom = since;
   } catch (error) {
-    delete facts.headCommittedAt;
+    facts.signOffsCarryUnknown = true;
     const reason = error instanceof Error ? error.message : String(error);
     console.warn(
-      `::warning::could not tell whether the UAT sign-off on ${target.repo}#${target.pr} carries over, so it is kept but doesn't count: ${reason}`,
+      `::warning::could not tell whether the UAT sign-off on ${target.repo}#${target.pr} carries over a branch update: ${reason}`,
     );
   }
 }
@@ -127,15 +126,10 @@ async function gatherCarry(
  * Gather everything the checks judge. Workflow files and dependency manifests
  * are read at the **merge base**, not the base tip, so a change merged into the
  * base after this PR branched is not attributed to it.
- *
- * Pass the same `staleUat` as `selectChecks`, so a read that mode doesn't use is
- * never made and can't fail. Omitting it gathers what every mode needs.
  */
 export async function gatherFacts(
   pullRequest: PullRequestTarget,
-  options: { staleUat?: StaleUatMode } = {},
 ): Promise<{ facts: PullRequestFacts; headSha: string }> {
-  const staleUat = parseStaleUat(options.staleUat ?? DEFAULT_STALE_UAT);
   const target = { ...pullRequest, client: clientOf(pullRequest) };
   const view = await getJson<PrApiShape>(target, `repos/${target.repo}/pulls/${target.pr}`);
   const headSha = view.head.sha;
@@ -186,8 +180,7 @@ export async function gatherFacts(
   const autoMerge = await gatherAutoMerge(target, view);
   if (autoMerge !== undefined) facts.autoMerge = autoMerge;
   // Only a head-bound sign-off needs the push time, so most PRs skip the reads.
-  // With `disabled` no push makes one stale, so nothing needs it.
-  if (staleUat !== 'disabled' && HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
+  if (HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
     const pushedAt = await gatherHeadPushedAt(target, headSha);
     if (pushedAt !== undefined) {
       facts.headPushedAt = pushedAt;
@@ -195,10 +188,7 @@ export async function gatherFacts(
       const committedAt = await gatherHeadCommittedAt(target, headSha);
       if (committedAt !== undefined) facts.headCommittedAt = committedAt;
     }
-    if (staleUat === 'standard') {
-      const head = { sha: headSha, ref: view.head.ref, baseRef: view.base.ref };
-      await gatherCarry(target, facts, head);
-    }
+    await gatherCarry(target, facts, { sha: headSha, ref: view.head.ref, baseRef: view.base.ref });
   }
   return { facts, headSha };
 }

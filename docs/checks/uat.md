@@ -194,9 +194,8 @@ so the binding never touches them.
 
 ## How strictly a sign-off goes stale
 
-Pass `--stale-uat <mode>` to the CLI. In the library, pass `staleUat` to both
-`selectChecks` and `gatherFacts`, which then skips the reads the mode doesn't
-use:
+Pass `--stale-uat <mode>` to the CLI, or `selectChecks({ staleUat: '<mode>' })`
+to `evaluatePolicy` in the library:
 
 | Mode                   | A push that only updates the branch | Any other push     |
 | ---------------------- | ----------------------------------- | ------------------ |
@@ -205,9 +204,8 @@ use:
 | `strict`               | stale, and removed                  | stale, and removed |
 
 In every mode the gate still needs a sign-off, and only a
-[trusted person's](#who-can-sign-off) counts. `disabled` never removes one, and
-never reads when it was applied, so its finding can't say that the PR has changed
-since. `strict` costs a sign-off on every PR whenever another one merges, because
+[trusted person's](#who-can-sign-off) counts. `disabled` never removes one, and its
+finding doesn't say whether the PR has changed since. `strict` costs a sign-off on every PR whenever another one merges, because
 merge-safety makes each catch up with its base. To drop the gate itself, see
 [Repos without UAT](#repos-without-uat); this setting then does nothing.
 

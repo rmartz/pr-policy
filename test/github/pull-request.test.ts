@@ -201,8 +201,7 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
       github.responses.delete('repos/o/r/git/commits/tested');
       const { facts } = await gatherFacts(target());
       expect(facts.signOffsCarryFrom).toBeUndefined();
-      // Without the commit time the check holds but removes nothing.
-      expect(facts.headCommittedAt).toBeUndefined();
+      expect(facts.signOffsCarryUnknown).toBe(true);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('carries over'));
       warn.mockRestore();
     });
@@ -235,34 +234,33 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
       expect(github.reads).not.toContain('repos/o/r/git/commits/tested');
     });
 
-    it('strict removes it after a branch update, without the history it does not use', async () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      github.responses.set('repos/o/r/pulls/7/files', [{ filename: 'src/a.ts', status: 'added' }]);
-      github.responses.delete('repos/o/r/git/commits/tested');
-      const options = { staleUat: 'strict' } as const;
-      const { facts } = await gatherFacts(target(), options);
-      const evaluation = await evaluatePolicy(facts, selectChecks(options));
-      await applyLabelEdits(target(), evaluation);
-      expect(github.writes.map(({ method, path }) => `${method} ${path}`)).toContain(
-        'DELETE repos/o/r/issues/7/labels/UAT%20passed',
-      );
-      expect(github.reads).not.toContain('repos/o/r/git/commits/tested');
-      expect(warn).not.toHaveBeenCalled();
-      warn.mockRestore();
-    });
-
-    it('disabled passes it and reads no push times, so none can fail', async () => {
-      github.responses.set('repos/o/r/pulls/7/files', [{ filename: 'src/a.ts', status: 'added' }]);
-      github.responses.set('repos/o/r/collaborators/reed/permission', { permission: 'admin' });
-      github.responses.delete('repos/o/r/commits/head1/check-suites');
-      const options = { staleUat: 'disabled' } as const;
-      const { facts } = await gatherFacts(target(), options);
-      const evaluation = await evaluatePolicy(facts, selectChecks(options));
-      expect(evaluation.staleSignOffs).toBeUndefined();
-      const uat = evaluation.findings.filter((finding) => finding.check === 'uat');
-      expect(uat.map((finding) => finding.effect)).toEqual(['info']);
-      expect(github.reads).not.toContain('repos/o/r/git/commits/head1');
-    });
+    it.each([
+      ['standard', 'hold', false],
+      ['strict', 'hold', true],
+      ['disabled', 'info', false],
+    ] as const)(
+      '%s, when that read fails: %s, label removed: %s',
+      async (staleUat, effect, removed) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        github.responses.set('repos/o/r/pulls/7/files', [
+          { filename: 'src/a.ts', status: 'added' },
+        ]);
+        github.responses.set('repos/o/r/collaborators/reed/permission', { permission: 'admin' });
+        github.responses.delete('repos/o/r/git/commits/tested');
+        const { facts } = await gatherFacts(target());
+        const evaluation = await evaluatePolicy(facts, selectChecks({ staleUat }));
+        await applyLabelEdits(target(), evaluation);
+        const uat = evaluation.findings.find((finding) => finding.check === 'uat');
+        expect(uat?.effect).toBe(effect);
+        const deletion = expect.objectContaining({
+          method: 'DELETE',
+          path: 'repos/o/r/issues/7/labels/UAT%20passed',
+        });
+        if (removed) expect(github.writes).toContainEqual(deletion);
+        else expect(github.writes).not.toContainEqual(deletion);
+        warn.mockRestore();
+      },
+    );
   });
 
   it('skips the push-time reads when no head-bound sign-off is on the PR', async () => {

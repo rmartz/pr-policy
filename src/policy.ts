@@ -191,7 +191,7 @@ export interface PullRequestFacts {
    * forge: the latest force-push event and the head commit's earliest check
    * suite, never a commit date. `gatherFacts` sets it whenever a head-bound
    * sign-off (`UAT passed`, `no UAT needed`) is on the PR; absent, neither
-   * counts. With `staleUat: 'disabled'` it is neither gathered nor needed.
+   * counts. With `staleUat: 'disabled'` it isn't needed.
    */
   headPushedAt?: string;
   /**
@@ -209,10 +209,15 @@ export interface PullRequestFacts {
    * Every commit since is a branch update (it changes no file, or merges the
    * base and nothing else), so a head-bound sign-off applied after this still
    * counts. `gatherFacts` sets it only when one was applied before
-   * `headPushedAt`, and only for `staleUat: 'standard'`; absent, nothing carries
-   * over.
+   * `headPushedAt`; absent, nothing carries over. Only `staleUat: 'standard'`
+   * reads it.
    */
   signOffsCarryFrom?: string;
+  /**
+   * Whether `signOffsCarryFrom` is absent because GitHub couldn't be read. Then
+   * `staleUat: 'standard'` doesn't count an older sign-off, but doesn't remove it.
+   */
+  signOffsCarryUnknown?: boolean;
   /** The auto-merge request, present only while auto-merge is enabled. */
   autoMerge?: AutoMergeFacts;
 }

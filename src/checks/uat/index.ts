@@ -60,7 +60,8 @@ function isCarried(pr: PullRequestFacts, label: string): boolean {
  * commit's committer date. The push time can read late (a check suite created
  * after the push), and a commit can't be pushed before it was committed, so the
  * committer date bounds it from below. Then the check removes the label. Any
- * unknown, unparseable, or tied time keeps it (docs/checks/uat.md lists the
+ * unknown, unparseable, or tied time keeps it, as does not knowing in `standard`
+ * whether it carries over (docs/checks/uat.md lists the
  * narrow gaps).
  */
 function staleness(
@@ -86,7 +87,8 @@ function staleness(
   // nothing: read it as unknown and keep the label.
   const dated = pr.headCommittedAt === undefined ? NaN : Date.parse(pr.headCommittedAt);
   const committed = dated <= pushed ? dated : NaN;
-  if (applied < pushed && applied < committed) {
+  const mayCarry = mode === 'standard' && pr.signOffsCarryUnknown === true;
+  if (!mayCarry && applied < pushed && applied < committed) {
     return {
       reason:
         'it was applied before the current head was pushed, so pr-policy removes it. Apply it again once the current head has been tested; if it is still on the PR, remove it first',

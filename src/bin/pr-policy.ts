@@ -3,7 +3,7 @@
 // parses arguments and talks to `gh`.
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { selectChecks, type PolicyOptions } from '../checks/index.js';
+import { selectChecks } from '../checks/index.js';
 import { parseStaleUat } from '../checks/uat/stale-mode.js';
 import { evaluatePolicy } from '../evaluate.js';
 import { parseFacts } from '../facts.js';
@@ -61,11 +61,10 @@ async function main(argv: readonly string[]): Promise<number> {
     return 2;
   }
   const staleUat = values['stale-uat'];
-  const policy: PolicyOptions = {
+  const checks = selectChecks({
     skipUat: values['skip-uat'],
     staleUat: staleUat === undefined ? undefined : parseStaleUat(staleUat),
-  };
-  const checks = selectChecks(policy);
+  });
 
   if (values.facts !== undefined) {
     const evaluation = await evaluatePolicy(parseFacts(await readInput(values.facts)), checks);
@@ -88,18 +87,18 @@ async function main(argv: readonly string[]): Promise<number> {
   if (bySha && prs.length === 0)
     console.log(`${repo}@${values.sha ?? ''}: no open PR at that head`);
   for (const number of prs) {
-    await evaluateOne({ repo, pr: number }, policy, values.json === true);
+    await evaluateOne({ repo, pr: number }, checks, values.json === true);
   }
   return 0;
 }
 
 async function evaluateOne(
   target: { repo: string; pr: number },
-  policy: PolicyOptions,
+  checks: ReturnType<typeof selectChecks>,
   json: boolean,
 ): Promise<void> {
-  const { facts, headSha } = await gatherFacts(target, policy);
-  const evaluation = await evaluatePolicy(facts, selectChecks(policy));
+  const { facts, headSha } = await gatherFacts(target);
+  const evaluation = await evaluatePolicy(facts, checks);
   if (json) {
     console.log(JSON.stringify(evaluation, null, 2));
     return;
