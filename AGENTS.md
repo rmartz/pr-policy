@@ -55,9 +55,9 @@ Invariants that hold whatever a future change looks like:
   outright (`CI approval needed`, `UAT needed`; `OwnedLabel` in
   `src/checks/built-in.ts` types a registered check's label edits to them), and
   the only comment is its own auto-merge arm marker. The one exception is
-  removing a UAT sign-off whose recorded times show it predates the current head,
-  with more than a branch update since
-  ([why](docs/decisions.md#a-stale-uat-sign-off-is-removed)), typed to
+  removing a UAT sign-off whose recorded times show it predates the current head
+  and that the repo's `staleUat` mode calls stale (by default, only with more
+  than a branch update since; [why](docs/decisions.md#a-stale-uat-sign-off-is-removed)), typed to
   `HeadBoundSignOff`; it never applies one. A reconciler doesn't belong in this
   package.
 - **Never `CI change approved`.** This package never applies it. That label is

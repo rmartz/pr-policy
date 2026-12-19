@@ -15,10 +15,11 @@ import type { CheckResult, PolicyCheck, PullRequestFacts, StaleSignOff } from '.
 export type OwnedLabel = typeof CI_APPROVAL_NEEDED_LABEL | typeof UAT_NEEDED_LABEL;
 
 /**
- * Sign-offs that count only for the head they were applied to. `UAT passed`
+ * Sign-offs bound to the head they were applied to, unless the repo sets
+ * `staleUat` to `disabled`. `UAT passed`
  * says a person tested this code; `no UAT needed` says the session tested it
  * itself. Either way a new head needs testing again, unless it only updates the
- * branch from its base.
+ * branch from its base and the repo isn't `strict`.
  * They are the only labels this package removes without owning, and only when
  * stale (docs/checks/uat.md).
  */
