@@ -10,6 +10,8 @@ vi.mock('../../src/lib/github.js', async () => {
 
 const { applyLabelEdits, gatherFacts, openPullRequestsAtHead } =
   await import('../../src/github/pull-request.js');
+const { selectChecks } = await import('../../src/checks/index.js');
+const { evaluatePolicy } = await import('../../src/evaluate.js');
 const { markerBody } = await import('../../src/checks/auto-merge/marker.js');
 
 const PR = {
@@ -231,6 +233,35 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
       const { facts } = await gatherFacts(target());
       expect(facts.signOffsCarryFrom).toBeUndefined();
       expect(github.reads).not.toContain('repos/o/r/git/commits/tested');
+    });
+
+    it('strict removes it after a branch update, without the history it does not use', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      github.responses.set('repos/o/r/pulls/7/files', [{ filename: 'src/a.ts', status: 'added' }]);
+      github.responses.delete('repos/o/r/git/commits/tested');
+      const options = { staleUat: 'strict' } as const;
+      const { facts } = await gatherFacts(target(), options);
+      const evaluation = await evaluatePolicy(facts, selectChecks(options));
+      await applyLabelEdits(target(), evaluation);
+      expect(github.writes.map(({ method, path }) => `${method} ${path}`)).toContain(
+        'DELETE repos/o/r/issues/7/labels/UAT%20passed',
+      );
+      expect(github.reads).not.toContain('repos/o/r/git/commits/tested');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('disabled passes it and reads no push times, so none can fail', async () => {
+      github.responses.set('repos/o/r/pulls/7/files', [{ filename: 'src/a.ts', status: 'added' }]);
+      github.responses.set('repos/o/r/collaborators/reed/permission', { permission: 'admin' });
+      github.responses.delete('repos/o/r/commits/head1/check-suites');
+      const options = { staleUat: 'disabled' } as const;
+      const { facts } = await gatherFacts(target(), options);
+      const evaluation = await evaluatePolicy(facts, selectChecks(options));
+      expect(evaluation.staleSignOffs).toBeUndefined();
+      const uat = evaluation.findings.filter((finding) => finding.check === 'uat');
+      expect(uat.map((finding) => finding.effect)).toEqual(['info']);
+      expect(github.reads).not.toContain('repos/o/r/git/commits/head1');
     });
   });
 

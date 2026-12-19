@@ -9,9 +9,10 @@
  * point still waits here.
  *
  * It never applies a sign-off label. It removes one only when it is stale:
- * applied before the current head was pushed, with more than a branch update
- * since, so the person only has to apply it again. The one label it adds is `UAT needed`, which it owns outright: on
- * while the gate holds a ready PR, off otherwise. See docs/checks/uat.md.
+ * applied before the current head was pushed and, unless the repo is `strict`,
+ * with more than a branch update since. The person only has to apply it again.
+ * The one label it adds is `UAT needed`, which it owns outright: on while the
+ * gate holds a ready PR, off otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
 import type { Finding, PullRequestFacts } from '../../policy.js';
@@ -153,13 +154,6 @@ function gateFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
   return signOffFindings(pr, mode);
 }
 
-/** What a passing sign-off says when it was applied before the current head. */
-function olderHeadNote(pr: PullRequestFacts, label: string, mode: StaleUatMode): string {
-  if (isCarried(pr, label)) return ', carried over a branch update';
-  const outdated = mode === 'disabled' && staleness(pr, label, DEFAULT_STALE_UAT) !== undefined;
-  return outdated ? ', though the PR may have changed since' : '';
-}
-
 /**
  * Whether a trusted, current sign-off is on a PR that needs UAT. A stale
  * sign-off (older than the head, and not carried over) is set aside before trust is judged, so it
@@ -178,7 +172,8 @@ function signOffFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
   const current = PASSING_LABELS.filter((label) => !stale.some((entry) => entry.label === label));
   const state = signOffState(pr, current);
   if (state.status === 'trusted') {
-    const note = olderHeadNote(pr, state.label, mode);
+    const carried = mode === 'standard' && isCarried(pr, state.label);
+    const note = carried ? ', carried over a branch update' : '';
     const signedOff = info(
       `UAT signed off with \`${state.label}\` by \`${state.appliedBy.login}\`${note}`,
     );

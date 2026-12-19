@@ -495,11 +495,12 @@ gaps and the loop argument live in
 
 Repos weigh repeated testing against untested code differently, so the caller
 sets [`staleUat`](checks/uat.md#how-strictly-a-sign-off-goes-stale), as it does
-[`skipUat`](#a-repo-without-uat-turns-the-gate-off-in-its-caller). Left out:
+[`skipUat`](#a-repo-without-uat-turns-the-gate-off-in-its-caller). `strict`
+knowingly brings back the repeated testing that carry-over removed. Left out:
 
-- **`CI change approved`** never goes stale: it is an audit record. These modes
-  don't fit it, since a product fix would cancel the approval of an unmoved CI
-  change. Binding it means comparing the CI change, a separate decision.
+- **`CI change approved`** never goes stale: it is an audit record.
+  Binding it changes that gate, so it is a separate decision. A useful middle
+  mode would compare the CI change, so a product fix doesn't cancel it.
 - **PR reviews** are review history, which this package never reads. GitHub's
   rulesets can already dismiss stale ones on push.
 

@@ -72,11 +72,15 @@ re-reading the label events), and the auto-merge arm marker comment:
 ```ts
 const client = createFetchClient({ token: installationToken });
 const target = { repo: 'owner/name', pr: 42, client };
-const { facts, headSha } = await gatherFacts(target);
-const evaluation = await evaluatePolicy(facts, selectChecks({ skipUat: false }));
+const { facts, headSha } = await gatherFacts(target, { staleUat: 'standard' });
+const checks = selectChecks({ skipUat: false, staleUat: 'standard' });
+const evaluation = await evaluatePolicy(facts, checks);
 await applyLabelEdits(target, evaluation);
 await postVerdict(target, headSha, evaluation);
 ```
+
+Both options are the defaults; pass the same
+[`staleUat`](checks/uat.md#how-strictly-a-sign-off-goes-stale) to both calls.
 
 Both clients fail the same way. A read returns `null`, and a read the facts
 depend on throws rather than reading as "absent". The exceptions fail safe by

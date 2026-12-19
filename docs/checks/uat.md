@@ -19,6 +19,9 @@ true.
    [below](#sign-offs-are-bound-to-the-head)), or before it when only
    [branch updates](#a-sign-off-carries-over-a-branch-update) followed.
 
+A repo can set [how strictly a push makes a sign-off stale](#how-strictly-a-sign-off-goes-stale).
+This page describes the default, `standard`, except where it names another mode.
+
 A missing sign-off is a `hold`, never "not required". That's what makes the gate
 race-free: auto-merge can be armed at any point, and the merge still waits here.
 The check never applies a sign-off label. It
@@ -189,12 +192,11 @@ removed, and without `signOffsCarryFrom`, none carries over.
 PRs that [need no UAT](#trivial-prs), Dependabot's included, carry no sign-off,
 so the binding never touches them.
 
-The sections below describe the default, `standard`.
-
 ## How strictly a sign-off goes stale
 
-Pass `--stale-uat <mode>` to the CLI, or `selectChecks({ staleUat: '<mode>' })`
-to `evaluatePolicy` in the library:
+Pass `--stale-uat <mode>` to the CLI. In the library, pass `staleUat` to both
+`selectChecks` and `gatherFacts`, which then skips the reads the mode doesn't
+use:
 
 | Mode                   | A push that only updates the branch | Any other push     |
 | ---------------------- | ----------------------------------- | ------------------ |
@@ -204,7 +206,9 @@ to `evaluatePolicy` in the library:
 
 In every mode the gate still needs a sign-off, and only a
 [trusted person's](#who-can-sign-off) counts. `disabled` never removes one, and
-its finding says when the PR may have changed since. To drop the gate itself, see
+never reads when it was applied, so its finding can't say that the PR has changed
+since. `strict` costs a sign-off on every PR whenever another one merges, because
+merge-safety makes each catch up with its base. To drop the gate itself, see
 [Repos without UAT](#repos-without-uat); this setting then does nothing.
 
 Like `--skip-uat`, it belongs to the caller, never the PR. An unknown value is an

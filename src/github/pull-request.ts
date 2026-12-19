@@ -7,6 +7,8 @@
 import { isWorkflowPath } from '../checks/ci-change/workflow-paths.js';
 import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../checks/built-in.js';
 import { isManifestPath } from '../checks/title/sensitive-bump.js';
+import { DEFAULT_STALE_UAT, parseStaleUat } from '../checks/uat/stale-mode.js';
+import type { StaleUatMode } from '../checks/uat/stale-mode.js';
 import type { PolicyEvaluation } from '../evaluate.js';
 import type { ClientTarget } from './client.js';
 import { clientOf } from './client.js';
@@ -125,10 +127,15 @@ async function gatherCarry(
  * Gather everything the checks judge. Workflow files and dependency manifests
  * are read at the **merge base**, not the base tip, so a change merged into the
  * base after this PR branched is not attributed to it.
+ *
+ * Pass the same `staleUat` as `selectChecks`, so a read that mode doesn't use is
+ * never made and can't fail. Omitting it gathers what every mode needs.
  */
 export async function gatherFacts(
   pullRequest: PullRequestTarget,
+  options: { staleUat?: StaleUatMode } = {},
 ): Promise<{ facts: PullRequestFacts; headSha: string }> {
+  const staleUat = parseStaleUat(options.staleUat ?? DEFAULT_STALE_UAT);
   const target = { ...pullRequest, client: clientOf(pullRequest) };
   const view = await getJson<PrApiShape>(target, `repos/${target.repo}/pulls/${target.pr}`);
   const headSha = view.head.sha;
@@ -179,7 +186,8 @@ export async function gatherFacts(
   const autoMerge = await gatherAutoMerge(target, view);
   if (autoMerge !== undefined) facts.autoMerge = autoMerge;
   // Only a head-bound sign-off needs the push time, so most PRs skip the reads.
-  if (HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
+  // With `disabled` no push makes one stale, so nothing needs it.
+  if (staleUat !== 'disabled' && HEAD_BOUND_SIGN_OFFS.some((label) => labels.includes(label))) {
     const pushedAt = await gatherHeadPushedAt(target, headSha);
     if (pushedAt !== undefined) {
       facts.headPushedAt = pushedAt;
@@ -187,7 +195,10 @@ export async function gatherFacts(
       const committedAt = await gatherHeadCommittedAt(target, headSha);
       if (committedAt !== undefined) facts.headCommittedAt = committedAt;
     }
-    await gatherCarry(target, facts, { sha: headSha, ref: view.head.ref, baseRef: view.base.ref });
+    if (staleUat === 'standard') {
+      const head = { sha: headSha, ref: view.head.ref, baseRef: view.base.ref };
+      await gatherCarry(target, facts, head);
+    }
   }
   return { facts, headSha };
 }

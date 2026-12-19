@@ -43,11 +43,10 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — stale modes for `%
     expect(staleSignOffs).toEqual(passes ? undefined : [{ label, appliedAt: APPLIED_AT }]);
   });
 
-  it('disabled says when the PR may have changed since, and only then', () => {
-    const message = (facts: PullRequestFacts) => decideUat(facts, 'disabled').findings[0]?.message;
-    expect(message(outdated(label))).toContain('though the PR may have changed since');
-    expect(message(updated(label))).toContain('carried over a branch update');
-    expect(message(current(label))).toMatch(/by `reed`$/);
+  it('only standard says a sign-off was carried over', () => {
+    const message = (mode: StaleUatMode) => decideUat(updated(label), mode).findings[0]?.message;
+    expect(message('standard')).toContain('carried over a branch update');
+    expect(message('disabled')).toMatch(/by `reed`$/);
   });
 
   it('disabled counts a sign-off whose times are unknown', () => {
