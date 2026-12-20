@@ -20,7 +20,7 @@ const ROBOT = '\u{1F916}';
  * `using`. The maker follows.
  */
 const MADE_BY =
-  /^(?:created|generated|written|authored|made|built|opened)\s+(?:by|with|using)[_*]*\s+/i;
+  /^(?:created|generated|written|authored|made|built|opened)[_*]*\s+(?:by|with|using):?[_*]*\s+/i;
 
 /** What may come before a maker's name: emphasis, a link's `[`, or an article. */
 const MAKER_LEAD = /^(?:[_*[(]|(?:the|an?)\s+)*/i;
@@ -84,14 +84,28 @@ function startsWithName(maker: string, name: string): boolean {
  * either leads with 🤖 or its maker is one of `agentNames`.
  */
 export function isAttributionLine(line: string, agentNames: readonly string[]): boolean {
+  return attribution(line, agentNames) !== undefined;
+}
+
+/** Whether `line` is an attribution line that leads with 🤖. */
+export function isRobotLine(line: string, agentNames: readonly string[]): boolean {
+  return attribution(line, agentNames) === 'robot';
+}
+
+/** Indented four columns or more: indented code, never a footer. */
+const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
+
+/** How `line` is marked as an attribution line, or `undefined` when it isn't one. */
+function attribution(line: string, agentNames: readonly string[]): 'robot' | 'name' | undefined {
+  if (INDENTED_CODE.test(line)) return undefined;
   const { robot, rest } = splitLead(line);
   const made = MADE_BY.exec(rest);
-  if (made === null) return false;
+  if (made === null) return undefined;
   const maker = rest.slice(made[0].length);
-  if (maker.trim() === '') return false;
-  if (robot) return true;
+  if (maker.trim() === '') return undefined;
+  if (robot) return 'robot';
   const named = maker.slice((MAKER_LEAD.exec(maker)?.[0] ?? '').length);
-  return agentNames.some((name) => startsWithName(named, name));
+  return agentNames.some((name) => startsWithName(named, name)) ? 'name' : undefined;
 }
 
 /** One line of the body, with its 0-based line number. */
@@ -152,9 +166,14 @@ export function attributionLines(body: string, agentNames: readonly string[]): A
     .map(({ text, index }) => ({ text: text.trim(), index }));
 }
 
+/** A line that starts a heading, list item, blockquote, or table row: not paragraph text. */
+const NOT_PARAGRAPH = /^ {0,3}(?:#|>|\||[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$))/;
+
 /** Whether `line` is paragraph text, which a `---` under it would turn into a heading. */
 function isParagraph(line: BodyLine | undefined): boolean {
-  return line !== undefined && !line.code && line.text.trim() !== '' && !/^ {0,3}#/.test(line.text);
+  return (
+    line !== undefined && !line.code && line.text.trim() !== '' && !NOT_PARAGRAPH.test(line.text)
+  );
 }
 
 /**
@@ -169,6 +188,7 @@ export function endsWithFooter(body: string, agentNames: readonly string[]): boo
   const rule = lines.at(-2);
   if (last === undefined || rule === undefined || last.code || rule.code) return false;
   if (!isThematicBreak(rule.text) || !isAttributionLine(last.text, agentNames)) return false;
-  const underline = rule.text.trim().startsWith('-');
+  // Only an unbroken run of `-` can underline a heading; `- - -` never does.
+  const underline = /^-+$/.test(rule.text.trim());
   return !(underline && isParagraph(all.find(({ index }) => index === rule.index - 1)));
 }

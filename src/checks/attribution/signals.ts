@@ -5,7 +5,7 @@
  * attribution line in the description.
  */
 import type { PullRequestFacts } from '../../policy.js';
-import { attributionLines } from './lines.js';
+import { attributionLines, endsWithFooter, isRobotLine } from './lines.js';
 
 /** What marks a PR, or a description line, as an agent's. */
 export interface AgentSignals {
@@ -76,7 +76,13 @@ export function agentSignals(pr: PullRequestFacts, signals: AgentSignals): strin
   if (prefix !== undefined) {
     reasons.push(`the head branch ${code(branch)} starts with ${code(prefix)}`);
   }
-  const line = attributionLines(pr.body ?? '', signals.names)[0];
+  // A line marked only by an agent's name could be a person's ("Written by
+  // Claude Dupont"), so it is a signal only as a footer. A 🤖 line is one anywhere.
+  const body = pr.body ?? '';
+  const lines = attributionLines(body, signals.names);
+  const line = endsWithFooter(body, signals.names)
+    ? lines.at(-1)
+    : lines.find(({ text }) => isRobotLine(text, signals.names));
   if (line !== undefined) {
     reasons.push(`the description has the attribution line ${code(line.text)}`);
   }
