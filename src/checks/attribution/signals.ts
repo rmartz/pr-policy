@@ -14,8 +14,8 @@ export interface AgentSignals {
   /** A head branch starting with one of these prefixes. */
   branchPrefixes: readonly string[];
   /**
-   * Agent names, matched as whole words: an attribution line with no leading
-   * emoji counts only when it names one.
+   * Agent names, matched as a whole word at the start of the maker: an
+   * attribution line with no leading 🤖 counts only when one made it.
    */
   names: readonly string[];
 }
