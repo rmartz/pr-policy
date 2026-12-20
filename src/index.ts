@@ -89,7 +89,12 @@ export {
   attributionCheckFor,
   decideAttribution,
 } from './checks/attribution/index.js';
-export { attributionLines, endsWithFooter, isAttributionLine } from './checks/attribution/lines.js';
+export {
+  attributionLines,
+  endsWithFooter,
+  isAttributionLine,
+  type AttributionLine,
+} from './checks/attribution/lines.js';
 export {
   DEFAULT_AGENT_SIGNALS,
   agentSignals,
@@ -107,6 +112,7 @@ export {
   applyLabelEdits,
   gatherFacts,
   openPullRequestsAtHead,
+  type GatherOptions,
   type PullRequestTarget,
 } from './github/pull-request.js';
 export type {

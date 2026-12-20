@@ -92,6 +92,14 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
     await expect(gatherFacts(target())).rejects.toThrow('could not read repos/o/r/pulls/7/commits');
   });
 
+  it("doesn't read the commits when the attribution check is off", async () => {
+    github.responses.set('repos/o/r/pulls/7', { ...PR, user: { login: 'me', type: 'User' } });
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    const { facts } = await gatherFacts(target(), { skipAttribution: true });
+    expect(facts).not.toHaveProperty('coAuthors');
+    expect(github.reads).not.toContain('repos/o/r/pulls/7/commits');
+  });
+
   it("doesn't read a bot's PR's commits", async () => {
     github.responses.set('repos/o/r/pulls/7/files', []);
     const { facts } = await gatherFacts(target());

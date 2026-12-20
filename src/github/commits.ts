@@ -71,13 +71,28 @@ export async function gatherCommits(target: PullRequestTarget): Promise<CommitAu
   return authorships(commits);
 }
 
-const CO_AUTHOR_TRAILER = /^co-authored-by:\s*(.*?)\s*<([^<>\s]+)>\s*$/i;
+const TRAILER_KEY = 'co-authored-by:';
+
+/**
+ * One `Co-authored-by: <name> <<email>>` trailer line, or `undefined`. Parsed
+ * by hand, since a commit message is anyone's text and a regex over it could
+ * backtrack.
+ */
+function coAuthorOf(line: string): CoAuthor | undefined {
+  const text = line.trim();
+  if (!text.toLowerCase().startsWith(TRAILER_KEY) || !text.endsWith('>')) return undefined;
+  const rest = text.slice(TRAILER_KEY.length);
+  const open = rest.lastIndexOf('<');
+  const email = rest.slice(open + 1, -1);
+  if (open === -1 || email === '' || /[<>\s]/.test(email)) return undefined;
+  return { name: rest.slice(0, open).trim(), email };
+}
 
 /** The `Co-authored-by` trailers in one commit message. */
 export function coAuthorsOf(message: string): CoAuthor[] {
   return message.split(/\r?\n/).flatMap((line) => {
-    const match = CO_AUTHOR_TRAILER.exec(line.trim());
-    return match === null ? [] : [{ name: match[1] ?? '', email: match[2] ?? '' }];
+    const coAuthor = coAuthorOf(line);
+    return coAuthor === undefined ? [] : [coAuthor];
   });
 }
 

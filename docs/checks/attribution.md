@@ -1,7 +1,7 @@
 ---
 type: Library
 title: Attribution footer
-description: The attribution check — an agent-made PR's description must end with exactly one attribution footer (a `---` line, then one attribution line); what counts as agent-made (an agent co-author trailer, an agent branch prefix, or an attribution line in the body), why the PR author proves nothing, how attribution lines are recognized by shape, the defaults and how a repo adds its own signals or turns the check off, and why human and bot PRs are never judged.
+description: The attribution check — an agent-made PR's description must end with exactly one attribution footer (a `---` line, then one attribution line); what counts as agent-made (an agent co-author trailer, an agent branch prefix, or an attribution line in the body), why the PR author proves nothing, how attribution lines are recognized by shape and an agent marker, the defaults and how a repo adds its own signals or turns the check off, and why human and bot PRs are never judged.
 resource: src/checks/attribution/index.ts
 tags: [pr-policy, attribution, agents, description]
 ---
@@ -13,16 +13,17 @@ what made the change. The `attribution` check (`src/checks/attribution/`) blocks
 an **agent-made** PR whose description doesn't end with exactly one
 attribution footer:
 
-```markdown
-***
+```text
+---
 
 🤖 Created by <model>
 ```
 
-A `---` line (or any Markdown thematic break: `***`, `___`), then a single
-attribution line as the description's last non-blank line. A human-made PR and
-a bot's PR are never judged. The finding is a `block`: editing the description
-clears it. pr-policy-action already re-runs on `edited`.
+A `---` line (or any Markdown thematic break: `***`, `___`) with a blank line
+above it, then a single attribution line as the description's last non-blank
+line. A human-made PR and a bot's PR are never judged. The finding is a `block`:
+editing the description clears it, and pr-policy-action already re-runs on
+`edited`.
 
 ## Who is judged
 
@@ -30,21 +31,22 @@ The PR's author proves nothing: an agent session opens its PR with its user's
 token. So a PR counts as agent-made when its own content carries **any** of
 these signals:
 
-| Signal           | Holds when                                                                                    | Default                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Co-author        | A commit has a `Co-authored-by: <name> <email>` trailer whose email is an agent's.            | `noreply@anthropic.com`                                   |
-| Branch prefix    | The head branch starts with an agent's prefix.                                                | `claude/` (Claude Code cloud), `copilot/` (Copilot agent) |
-| Attribution line | The description has an [attribution line](#attribution-lines) anywhere, even a malformed one. | Always on.                                                |
+| Signal           | Holds when                                                                         | Default                         |
+| ---------------- | ---------------------------------------------------------------------------------- | ------------------------------- |
+| Co-author        | A commit has a `Co-authored-by: <name> <email>` trailer whose email is an agent's. | `noreply@anthropic.com`         |
+| Branch prefix    | The head branch starts with an agent's prefix.                                     | `claude/` (Claude Code cloud)   |
+| Attribution line | The description has an [attribution line](#attribution-lines) anywhere.            | Agent names `Claude`, `Copilot` |
 
-The defaults are only what each agent documents or its harness always does.
+The defaults cover only what an agent documents or its harness always does.
 Claude Code adds its co-author trailer to every commit, so the signal doesn't
 depend on the model remembering a footer. Copilot's co-author trailer is left
-out on purpose, because editors add it to commits a person wrote. A PR that
-mixes human and agent commits counts as agent-made.
+out on purpose, because editors add it to commits a person wrote. So is its
+`copilot/` branch: the Copilot agent's PRs are opened by a bot, and are skipped
+anyway. A PR that mixes human and agent commits counts as agent-made.
 
 Two kinds of PR are skipped: one with no signal, and one a bot opened
 (`author.type` is `Bot`: Dependabot, and the Copilot agent's own PRs). Only a
-person's PR has its commits read, to keep the extra read off bot PRs.
+person's PR has its commits read, and only while the check is on.
 
 **Known gap.** An agent PR with no footer, no agent co-author, and no agent
 branch reads as human-made and passes. The co-author trailer comes from the
@@ -54,17 +56,21 @@ are read, the most GitHub's PR commit list returns.
 ## Attribution lines
 
 An attribution line is recognized by **shape**, not by one agent's exact text,
-so a new agent's footer is caught without a code change. Ignoring emphasis
-(`_`, `*`) and leading emoji, the whole line either:
+so a new agent's footer is caught without a code change. A line counts when,
+after any emphasis (`_`, `*`) and emoji at its start:
 
-- starts with a making verb (`Created`, `Generated`, `Written`, `Authored`,
-  `Made`, `Built`, `Opened`), then `by`, `with`, or `using`, then the maker; or
-- is a `Co-authored-by:` trailer.
+- it starts with a making verb (`Created`, `Generated`, `Written`, `Authored`,
+  `Made`, `Built`, `Opened`), then `by`, `with`, or `using`, then the maker; and
+- it carries an **agent marker**: it leads with an emoji, or it names an agent
+  (`Claude`, `Copilot`, or a name the repo adds) as a whole word.
 
 So `🤖 Created by Claude Opus 5.5`, `_Generated by [Claude Code](https://claude.ai/code/…)_`,
-and `🤖 Generated with [Claude Code](…)` all count, while prose such as "This
-file is generated by the build script" doesn't, because the verb must start the
-line. Lines inside fenced code blocks are skipped.
+`🤖 Generated with [Claude Code](…)`, and `🤖 Made with SomeAgent` all count.
+A person's prose doesn't: "Generated by `pnpm codegen`", "Built with Vite now",
+a bulleted "- Generated by the openapi script", and a `Co-authored-by:` line
+crediting a pair, which is co-authorship rather than a footer. Lines inside
+fenced code blocks and HTML comments are skipped, since neither renders as
+prose.
 
 ## The rule
 
@@ -73,7 +79,8 @@ For an agent-made PR the check blocks when the description:
 - has **more than one** attribution line anywhere (both a manual and a cloud
   footer, or a harness `Generated with` line beside either), or
 - doesn't **end** with a footer: no attribution line, no thematic break right
-  before it, or text after it.
+  before it, a `---` directly under text (a heading's underline, not a rule), or
+  text after it.
 
 The finding names the signals that made the PR count as agent-made and the
 accepted footer shape, with `🤖 Created by <model>` and
@@ -83,10 +90,13 @@ accepted footer shape, with `🤖 Created by <model>` and
 
 Like `--skip-uat`, these belong to the caller, never the PR:
 
-- `--skip-attribution` (`selectChecks({ skipAttribution: true })`) drops the
-  check, for a repo with no footer convention.
-- `--agent-email <email>` and `--agent-branch-prefix <prefix>`, each repeatable
-  (`selectChecks({ agentSignals: { coAuthorEmails, branchPrefixes } })`), add a
-  repo's own signals. They add to the defaults, never replace them.
+- `--skip-attribution` (`selectChecks({ skipAttribution: true })`, with
+  `gatherFacts(target, { skipAttribution: true })` to skip the commit read)
+  drops the check, for a repo with no footer convention.
+- `--agent-email <email>`, `--agent-branch-prefix <prefix>`, and
+  `--agent-name <name>`, each repeatable
+  (`selectChecks({ agentSignals: { coAuthorEmails, branchPrefixes, names } })`),
+  add a repo's own signals. They add to the defaults, never replace them, and a
+  blank value is dropped.
 
 The defaults are exported as `DEFAULT_AGENT_SIGNALS`.

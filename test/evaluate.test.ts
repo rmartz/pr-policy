@@ -170,8 +170,13 @@ describe('selectChecks', () => {
     expect(selectChecks({ skipAttribution: true }).map((check) => check.name)).toEqual(names);
   });
 
+  it('drops the attribution check when skipped, even with extra agent signals', () => {
+    const checks = selectChecks({ skipAttribution: true, agentSignals: { names: ['X'] } });
+    expect(checks.map((check) => check.name)).not.toContain('attribution');
+  });
+
   it('keeps the default checks when no extra agent signal is given', () => {
-    const agentSignals = { coAuthorEmails: [], branchPrefixes: [] };
+    const agentSignals = { coAuthorEmails: [], branchPrefixes: [''], names: [] };
     expect(selectChecks({ agentSignals })).toEqual(CHECKS);
   });
 

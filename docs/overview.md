@@ -9,15 +9,16 @@ tags: [pr-policy, overview, merge-gate]
 
 `@rmartz/pr-policy` answers one question about a pull request: **is its content
 acceptable under policy?** Each policy rule is a **check**: a read-only
-classifier over the PR's current title, description, author, labels, and
-changed files (and, for checks that need them, the changed files' contents and
+classifier over the PR's current title, description, author, labels, head
+branch, commit co-author trailers, and changed files (and, for checks that need them, the changed files' contents and
 the PR's auto-merge request). Every check's findings are
 folded into **one** [`pr-policy` check-run](check-run-contract.md).
 
 ## How a PR is evaluated
 
 1. **Gather facts** about the PR's current state (`PullRequestFacts` in
-   `src/policy.ts`): title, labels, base branch (and the open PRs that head it),
+   `src/policy.ts`): title, labels, head branch, base branch (and the open PRs that head it),
+   the commits' `Co-authored-by` trailers (on a person's PR),
    changed paths, both sides of every changed
    workflow file and dependency manifest, who applied each sign-off label on
    the PR (`src/github/sign-offs.ts`), and, while auto-merge is enabled, when it

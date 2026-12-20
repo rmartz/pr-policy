@@ -18,6 +18,12 @@ import { gatherHeadCommittedAt, gatherHeadPushedAt } from './head-push.js';
 import { gatherSignOffsCarryFrom, type CarryHead } from './sign-off-carry.js';
 import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
 
+/** What `gatherFacts` may leave out because the caller won't judge it. */
+export interface GatherOptions {
+  /** The `attribution` check is off, so the commits' co-authors aren't read. */
+  skipAttribution?: boolean;
+}
+
 export interface PullRequestTarget extends ClientTarget {
   repo: string;
   pr: number;
@@ -130,6 +136,7 @@ async function gatherCarry(
  */
 export async function gatherFacts(
   pullRequest: PullRequestTarget,
+  options: GatherOptions = {},
 ): Promise<{ facts: PullRequestFacts; headSha: string }> {
   const target = { ...pullRequest, client: clientOf(pullRequest) };
   const view = await getJson<PrApiShape>(target, `repos/${target.repo}/pulls/${target.pr}`);
@@ -180,7 +187,8 @@ export async function gatherFacts(
     signOffs: await gatherSignOffs(target, labels),
   };
   // The `attribution` check skips a bot's PR, so only a person's needs commits.
-  if (view.user.type !== 'Bot') facts.coAuthors = await gatherCoAuthors(target);
+  if (view.user.type !== 'Bot' && options.skipAttribution !== true)
+    facts.coAuthors = await gatherCoAuthors(target);
   const autoMerge = await gatherAutoMerge(target, view);
   if (autoMerge !== undefined) facts.autoMerge = autoMerge;
   // Only a head-bound sign-off needs the push time, so most PRs skip the reads.

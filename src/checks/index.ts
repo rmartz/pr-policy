@@ -1,7 +1,7 @@
 import type { PolicyCheck } from '../policy.js';
 import type { BuiltInCheck } from './built-in.js';
 import { attributionCheck, attributionCheckFor } from './attribution/index.js';
-import { withSignals } from './attribution/signals.js';
+import { addsSignals, withSignals } from './attribution/signals.js';
 import type { AgentSignals } from './attribution/signals.js';
 import { autoMergeCheck } from './auto-merge/index.js';
 import { baseBranchCheck } from './base-branch.js';
@@ -45,7 +45,7 @@ export interface PolicyOptions {
   /** Drop the attribution-footer check, for a repo with no footer convention. */
   skipAttribution?: boolean;
   /**
-   * More co-author emails and branch prefixes that mark a PR as agent-made,
+   * More co-author emails, branch prefixes, and agent names that mark a PR as agent-made,
    * added to `DEFAULT_AGENT_SIGNALS`. Nothing to set with `skipAttribution`.
    */
   agentSignals?: Partial<AgentSignals>;
@@ -58,8 +58,6 @@ export interface PolicyOptions {
 export function selectChecks(options: PolicyOptions = {}): readonly PolicyCheck[] {
   const mode = parseStaleUat(options.staleUat ?? DEFAULT_STALE_UAT);
   const extra = options.agentSignals ?? {};
-  const customSignals =
-    (extra.coAuthorEmails?.length ?? 0) > 0 || (extra.branchPrefixes?.length ?? 0) > 0;
   return CHECKS.flatMap((check): readonly PolicyCheck[] => {
     if (check === uatCheck) {
       if (options.skipUat) return [];
@@ -67,7 +65,7 @@ export function selectChecks(options: PolicyOptions = {}): readonly PolicyCheck[
     }
     if (check === attributionCheck) {
       if (options.skipAttribution) return [];
-      return [customSignals ? attributionCheckFor(withSignals(extra)) : check];
+      return [addsSignals(extra) ? attributionCheckFor(withSignals(extra)) : check];
     }
     return [check];
   });

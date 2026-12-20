@@ -7,32 +7,57 @@
 import type { PullRequestFacts } from '../../policy.js';
 import { attributionLines } from './lines.js';
 
-/** Which co-authors and branch prefixes mark a PR as agent-made. */
+/** What marks a PR, or a description line, as an agent's. */
 export interface AgentSignals {
   /** A commit co-authored by one of these emails (matched case-insensitively). */
   coAuthorEmails: readonly string[];
   /** A head branch starting with one of these prefixes. */
   branchPrefixes: readonly string[];
+  /**
+   * Agent names, matched as whole words: an attribution line with no leading
+   * emoji counts only when it names one.
+   */
+  names: readonly string[];
 }
 
 /**
  * The defaults, limited to what each agent documents or its harness always
  * does. Claude Code adds a `Co-Authored-By: Claude … <noreply@anthropic.com>`
  * trailer to every commit, and its cloud sessions push to `claude/` branches.
- * GitHub's Copilot coding agent pushes only to `copilot/` branches. A Copilot
- * co-author trailer is left out: editors add one to human commits too.
+ * Copilot's co-author trailer is left out (editors add it to commits a person
+ * wrote), and so is its `copilot/` branch: a bot opens those PRs, so they are
+ * skipped anyway.
  */
 export const DEFAULT_AGENT_SIGNALS: AgentSignals = {
   coAuthorEmails: ['noreply@anthropic.com'],
-  branchPrefixes: ['claude/', 'copilot/'],
+  branchPrefixes: ['claude/'],
+  names: ['Claude', 'Copilot'],
 };
 
-/** Add a repo's own signals to the defaults. */
+const nonEmpty = (values: readonly string[] = []) =>
+  values.map((value) => value.trim()).filter((value) => value !== '');
+
+/** Add a repo's own signals to the defaults. A blank value is dropped, never a catch-all. */
 export function withSignals(extra: Partial<AgentSignals> = {}): AgentSignals {
   return {
-    coAuthorEmails: [...DEFAULT_AGENT_SIGNALS.coAuthorEmails, ...(extra.coAuthorEmails ?? [])],
-    branchPrefixes: [...DEFAULT_AGENT_SIGNALS.branchPrefixes, ...(extra.branchPrefixes ?? [])],
+    coAuthorEmails: [...DEFAULT_AGENT_SIGNALS.coAuthorEmails, ...nonEmpty(extra.coAuthorEmails)],
+    branchPrefixes: [...DEFAULT_AGENT_SIGNALS.branchPrefixes, ...nonEmpty(extra.branchPrefixes)],
+    names: [...DEFAULT_AGENT_SIGNALS.names, ...nonEmpty(extra.names)],
   };
+}
+
+/** Whether `extra` adds anything to the defaults. */
+export function addsSignals(extra: Partial<AgentSignals> = {}): boolean {
+  return [extra.coAuthorEmails, extra.branchPrefixes, extra.names].some(
+    (values) => nonEmpty(values).length > 0,
+  );
+}
+
+/** `text` as inline code that survives backticks inside it. */
+export function code(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const ticks = '`'.repeat(longest + 1);
+  return longest === 0 ? `${ticks}${text}${ticks}` : `${ticks} ${text} ${ticks}`;
 }
 
 /**
@@ -44,14 +69,16 @@ export function agentSignals(pr: PullRequestFacts, signals: AgentSignals): strin
   const emails = new Set(signals.coAuthorEmails.map((email) => email.toLowerCase()));
   const coAuthor = (pr.coAuthors ?? []).find(({ email }) => emails.has(email.toLowerCase()));
   if (coAuthor !== undefined) {
-    reasons.push(`a commit is co-authored by \`${coAuthor.name} <${coAuthor.email}>\``);
+    reasons.push(`a commit is co-authored by ${code(`${coAuthor.name} <${coAuthor.email}>`)}`);
   }
-  const branch = pr.headRef;
-  const prefix = signals.branchPrefixes.find((p) => branch?.startsWith(p) === true);
-  if (branch !== undefined && prefix !== undefined) {
-    reasons.push(`the head branch \`${branch}\` starts with \`${prefix}\``);
+  const branch = pr.headRef ?? '';
+  const prefix = signals.branchPrefixes.find((p) => p !== '' && branch.startsWith(p));
+  if (prefix !== undefined) {
+    reasons.push(`the head branch ${code(branch)} starts with ${code(prefix)}`);
   }
-  const line = attributionLines(pr.body ?? '')[0];
-  if (line !== undefined) reasons.push(`the description has the attribution line \`${line.text}\``);
+  const line = attributionLines(pr.body ?? '', signals.names)[0];
+  if (line !== undefined) {
+    reasons.push(`the description has the attribution line ${code(line.text)}`);
+  }
   return reasons;
 }

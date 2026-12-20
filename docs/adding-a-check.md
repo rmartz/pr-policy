@@ -17,7 +17,7 @@ sign-offs. [ci-change](checks/ci-change.md) is the reference implementation.
 ## Before you start
 
 A rule belongs here only if it is a **fact about the PR's current state** (its
-content, a sign-off label on it, or its current auto-merge request) that
+content, including its commits' trailers and head branch, a sign-off label on it, or its current auto-merge request) that
 doesn't depend on review history.
 Rules about review state or approvals don't belong here; the
 UAT _gate_ does, as a hard gate over the labels (see

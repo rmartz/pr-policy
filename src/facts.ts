@@ -84,9 +84,11 @@ function parseCoAuthors(value: unknown): CoAuthor[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) throw new Error('facts.coAuthors must be an array');
   return value.map((item, index) => {
-    const { name, email } = (item ?? {}) as Record<string, unknown>;
+    const where = `facts.coAuthors[${index}]`;
+    if (typeof item !== 'object' || item === null) throw new Error(`${where} must be an object`);
+    const { name, email } = item as Record<string, unknown>;
     if (typeof name !== 'string' || typeof email !== 'string') {
-      throw new Error(`facts.coAuthors[${index}].name / email must be strings`);
+      throw new Error(`${where}.name / email must be strings`);
     }
     return { name, email };
   });

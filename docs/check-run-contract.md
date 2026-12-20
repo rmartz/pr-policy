@@ -46,6 +46,8 @@ Findings come from these checks, in this order:
 [`merge-block`](checks/merge-block.md),
 [`auto-merge`](checks/auto-merge.md),
 [`base-branch`](checks/base-branch.md), [`title`](checks/title.md),
+[`attribution`](checks/attribution.md) (unless the repo
+[turns it off](checks/attribution.md#configuring-it)),
 [`ci-change`](checks/ci-change.md), [`uat`](checks/uat.md) (unless the
 repo [turns UAT off](checks/uat.md#repos-without-uat)), and
 [`dependabot`](checks/dependabot.md). A PR waiting on

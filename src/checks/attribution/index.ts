@@ -7,7 +7,7 @@
 import type { Finding, PullRequestFacts } from '../../policy.js';
 import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
 import { attributionLines, endsWithFooter } from './lines.js';
-import { agentSignals, DEFAULT_AGENT_SIGNALS } from './signals.js';
+import { agentSignals, code, DEFAULT_AGENT_SIGNALS } from './signals.js';
 import type { AgentSignals } from './signals.js';
 
 export const ATTRIBUTION_CHECK = 'attribution';
@@ -20,13 +20,13 @@ function block(message: string): Finding {
 }
 
 /** What is wrong with an agent-made PR's footer, or `undefined` when it is right. */
-function footerProblem(body: string): string | undefined {
-  const lines = attributionLines(body);
+function footerProblem(body: string, names: readonly string[]): string | undefined {
+  const lines = attributionLines(body, names);
   if (lines.length > 1) {
-    const found = lines.map(({ text }) => `\`${text}\``).join(', ');
+    const found = lines.map(({ text }) => code(text)).join(', ');
     return `it has ${lines.length} attribution lines (${found}); keep one`;
   }
-  if (!endsWithFooter(body)) return "it doesn't end with an attribution footer";
+  if (!endsWithFooter(body, names)) return "it doesn't end with an attribution footer";
   return undefined;
 }
 
@@ -37,7 +37,7 @@ export function decideAttribution(
   if (pr.author?.type === 'Bot') return { findings: [] };
   const reasons = agentSignals(pr, signals);
   if (reasons.length === 0) return { findings: [] };
-  const problem = footerProblem(pr.body ?? '');
+  const problem = footerProblem(pr.body ?? '', signals.names);
   if (problem === undefined) return { findings: [] };
   return {
     findings: [
