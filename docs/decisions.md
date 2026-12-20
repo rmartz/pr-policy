@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Design decisions
-description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head but carry over a branch update, why a stale UAT sign-off is removed, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
+description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head but carry over a branch update, why a stale UAT sign-off is removed, why each repo sets how strictly one goes stale, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why the merge target is policy, why Dependabot PRs are checked against their own description, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
 tags: [pr-policy, design, decisions]
 ---
 
@@ -324,7 +324,7 @@ user-facing to their consumers. Without the switch, every non-trivial PR in such
 a repo would wait on a `no UAT needed` label that says nothing. Such a repo runs the suite with `skipUat` (`--skip-uat`), set in its caller
 workflow. The option lives with the caller, not in a file in the repo: a
 `pull_request_target` caller runs from the base branch, so a PR can't switch off
-a gate it would otherwise wait on. Options default to the strictest policy, and
+a gate it would otherwise wait on. A gate is on unless an option turns it off, and
 a skipped check is left out entirely rather than reported as passed.
 
 ### Who applied a sign-off is current state, not history
@@ -490,6 +490,19 @@ removal; any doubt keeps the label. Every remaining gap costs one
 re-application, never a false pass, and the removal can't loop. The rules, the
 gaps and the loop argument live in
 [checks/uat.md](checks/uat.md#a-stale-sign-off-is-removed).
+
+### Each repo chooses how strictly a UAT sign-off goes stale
+
+Repos weigh repeated testing against untested code differently, so the caller
+sets [`staleUat`](checks/uat.md#how-strictly-a-sign-off-goes-stale), as it does
+[`skipUat`](#a-repo-without-uat-turns-the-gate-off-in-its-caller). `strict`
+knowingly brings back the repeated testing that carry-over removed. Left out:
+
+- **`CI change approved`** never goes stale: it is an audit record.
+  Binding it changes that gate, so it is a separate decision. A useful middle
+  mode would compare the CI change, so a product fix doesn't cancel it.
+- **PR reviews** are review history, which this package never reads. GitHub's
+  rulesets can already dismiss stale ones on push.
 
 ### pr-policy labels PRs waiting for UAT
 

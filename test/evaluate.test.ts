@@ -122,12 +122,35 @@ describe('evaluatePolicy — stale UAT sign-offs', () => {
     const evaluation = await evaluatePolicy(stale, selectChecks({ skipUat: true }));
     expect(evaluation).not.toHaveProperty('staleSignOffs');
   });
+
+  it('removes nothing when staleUat is disabled', async () => {
+    const evaluation = await evaluatePolicy(stale, selectChecks({ staleUat: 'disabled' }));
+    expect(evaluation).not.toHaveProperty('staleSignOffs');
+  });
+
+  it('removes a sign-off a branch update carried when staleUat is strict', async () => {
+    const carried = { ...stale, signOffsCarryFrom: '2026-10-01T10:00:00Z' };
+    expect(await evaluatePolicy(carried)).not.toHaveProperty('staleSignOffs');
+    const evaluation = await evaluatePolicy(carried, selectChecks({ staleUat: 'strict' }));
+    expect(evaluation.staleSignOffs).toHaveLength(1);
+  });
 });
 
 describe('selectChecks', () => {
   it('runs every check by default', () => {
     expect(selectChecks()).toEqual(CHECKS);
     expect(selectChecks({ skipUat: false })).toEqual(CHECKS);
+    expect(selectChecks({ staleUat: 'standard' })).toEqual(CHECKS);
+  });
+
+  it('keeps every check, in order, whatever staleUat is', () => {
+    const names = CHECKS.map((check) => check.name);
+    expect(selectChecks({ staleUat: 'strict' }).map((check) => check.name)).toEqual(names);
+  });
+
+  it.each([false, true])('throws on an unknown staleUat (skipUat: %s)', (skipUat) => {
+    // @ts-expect-error -- an untyped caller, such as the Action, can pass any string.
+    expect(() => selectChecks({ skipUat, staleUat: 'off' })).toThrow('stale-uat must be one of');
   });
 
   it('drops only the UAT gate when skipUat is set', () => {

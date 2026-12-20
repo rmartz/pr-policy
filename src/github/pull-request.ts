@@ -94,8 +94,9 @@ async function gatherBase(target: PullRequestTarget, view: PrApiShape): Promise<
 /**
  * Set how far back a head-bound sign-off carries over, when one was applied
  * before the head was pushed. A failed read can't tell a stale sign-off from a
- * carried one, so it also drops `headCommittedAt`: the gate holds, but the
- * label stays on and the PR's next run tries again.
+ * carried one, so it is recorded as `signOffsCarryUnknown` and the `uat` check
+ * decides: where that matters the gate holds, but the label stays on and the
+ * PR's next run tries again.
  */
 async function gatherCarry(
   target: PullRequestTarget,
@@ -113,10 +114,10 @@ async function gatherCarry(
     const since = await gatherSignOffsCarryFrom(target, head, oldest);
     if (since !== undefined) facts.signOffsCarryFrom = since;
   } catch (error) {
-    delete facts.headCommittedAt;
+    facts.signOffsCarryUnknown = true;
     const reason = error instanceof Error ? error.message : String(error);
     console.warn(
-      `::warning::could not tell whether the UAT sign-off on ${target.repo}#${target.pr} carries over, so it is kept but doesn't count: ${reason}`,
+      `::warning::could not tell whether the UAT sign-off on ${target.repo}#${target.pr} carries over a branch update: ${reason}`,
     );
   }
 }

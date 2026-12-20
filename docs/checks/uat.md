@@ -1,7 +1,7 @@
 ---
 type: Library
 title: UAT sign-off
-description: The uat check — a hard merge gate that holds every PR until its paths or a refactor title exempt it, or it carries a trusted UAT passed or no UAT needed applied after the current head was pushed — the trivial-PR rules and their fleet replay, why Dependabot PRs pass with no labels, who applies each sign-off under the session-driven process, the label actor check, the head binding and the push time it reads, the branch updates a sign-off carries over, the removal of a stale sign-off, the UAT needed label it keeps on PRs waiting for a sign-off, turning the gate off for a repo without UAT, and why the legacy tested alias was dropped.
+description: The uat check — a hard merge gate that holds every PR until its paths or a refactor title exempt it, or it carries a trusted UAT passed or no UAT needed applied after the current head was pushed — the trivial-PR rules and their fleet replay, why Dependabot PRs pass with no labels, who applies each sign-off under the session-driven process, the label actor check, the head binding and the push time it reads, the branch updates a sign-off carries over, the removal of a stale sign-off, the per-repo setting for how strictly one goes stale, the UAT needed label it keeps on PRs waiting for a sign-off, turning the gate off for a repo without UAT, and why the legacy tested alias was dropped.
 resource: src/checks/uat/index.ts
 tags: [pr-policy, uat, sign-off, merge-gate]
 ---
@@ -18,6 +18,9 @@ true.
    **after the current head was pushed** (see
    [below](#sign-offs-are-bound-to-the-head)), or before it when only
    [branch updates](#a-sign-off-carries-over-a-branch-update) followed.
+
+A repo can set [how strictly a push makes a sign-off stale](#how-strictly-a-sign-off-goes-stale).
+This page describes the default, `standard`, except where it names another mode.
 
 A missing sign-off is a `hold`, never "not required". That's what makes the gate
 race-free: auto-merge can be armed at any point, and the merge still waits here.
@@ -188,6 +191,31 @@ removed, and without `signOffsCarryFrom`, none carries over.
 
 PRs that [need no UAT](#trivial-prs), Dependabot's included, carry no sign-off,
 so the binding never touches them.
+
+## How strictly a sign-off goes stale
+
+Pass `--stale-uat <mode>` to the CLI, or `selectChecks({ staleUat: '<mode>' })`
+to `evaluatePolicy` in the library:
+
+| Mode                   | A push that only updates the branch | Any other push     |
+| ---------------------- | ----------------------------------- | ------------------ |
+| `disabled`             | sign-off counts                     | sign-off counts    |
+| `standard` _(default)_ | sign-off counts                     | stale, and removed |
+| `strict`               | stale, and removed                  | stale, and removed |
+
+In every mode the gate still needs a sign-off, and only a
+[trusted person's](#who-can-sign-off) counts. `disabled` never removes one, and its
+finding doesn't say whether the PR has changed since. `strict` costs a sign-off on every PR whenever another one merges, because
+merge-safety makes each catch up with its base. To drop the gate itself, see
+[Repos without UAT](#repos-without-uat); this setting then does nothing.
+
+Like `--skip-uat`, it belongs to the caller, never the PR. An unknown value is an
+error, so a typo can't quietly run a different gate. A changed mode applies on
+each PR's next run: moving off `strict` doesn't bring back a label it removed.
+
+The setting covers only the UAT sign-offs. `CI change approved` never goes stale,
+and PR reviews are GitHub's
+([why](../decisions.md#each-repo-chooses-how-strictly-a-uat-sign-off-goes-stale)).
 
 ## A sign-off carries over a branch update
 
