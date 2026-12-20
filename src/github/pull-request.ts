@@ -13,6 +13,7 @@ import { clientOf } from './client.js';
 import type { FileChange, OpenPullRequest, PullRequestBase, PullRequestFacts } from '../policy.js';
 import { applyAutoMergeArm, gatherAutoMerge } from './auto-merge.js';
 import type { AutoMergeApi } from './auto-merge.js';
+import { gatherCoAuthors } from './commits.js';
 import { gatherHeadCommittedAt, gatherHeadPushedAt } from './head-push.js';
 import { gatherSignOffsCarryFrom, type CarryHead } from './sign-off-carry.js';
 import { gatherSignOffs, removeStaleSignOffs } from './sign-offs.js';
@@ -164,6 +165,7 @@ export async function gatherFacts(
     title: view.title,
     body: view.body ?? '',
     author: { login: view.user.login, type: view.user.type },
+    headRef: view.head.ref,
     base: await gatherBase(target, view),
     draft: view.draft,
     labels,
@@ -177,6 +179,8 @@ export async function gatherFacts(
     manifestChanges,
     signOffs: await gatherSignOffs(target, labels),
   };
+  // The `attribution` check skips a bot's PR, so only a person's needs commits.
+  if (view.user.type !== 'Bot') facts.coAuthors = await gatherCoAuthors(target);
   const autoMerge = await gatherAutoMerge(target, view);
   if (autoMerge !== undefined) facts.autoMerge = autoMerge;
   // Only a head-bound sign-off needs the push time, so most PRs skip the reads.

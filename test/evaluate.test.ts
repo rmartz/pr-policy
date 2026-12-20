@@ -159,9 +159,28 @@ describe('selectChecks', () => {
       'auto-merge',
       'base-branch',
       'title',
+      'attribution',
       'ci-change',
       'dependabot',
     ]);
+  });
+
+  it('drops only the attribution check when skipAttribution is set', () => {
+    const names = CHECKS.map((check) => check.name).filter((name) => name !== 'attribution');
+    expect(selectChecks({ skipAttribution: true }).map((check) => check.name)).toEqual(names);
+  });
+
+  it('keeps the default checks when no extra agent signal is given', () => {
+    const agentSignals = { coAuthorEmails: [], branchPrefixes: [] };
+    expect(selectChecks({ agentSignals })).toEqual(CHECKS);
+  });
+
+  it("judges a repo's own agent branch prefix as agent-made", async () => {
+    const agentPr = { ...pr, author: { login: 'me', type: 'User' }, headRef: 'agent/x', body: 'x' };
+    const checks = selectChecks({ skipUat: true, agentSignals: { branchPrefixes: ['agent/'] } });
+    expect((await evaluatePolicy(agentPr, checks)).outcome).toBe('failure');
+    const defaults = await evaluatePolicy(agentPr, selectChecks({ skipUat: true }));
+    expect(defaults.outcome).toBe('success');
   });
 
   it('passes a well-titled code change outright with the UAT gate skipped', async () => {

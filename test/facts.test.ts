@@ -90,6 +90,33 @@ describe('parseFacts', () => {
     expect(facts.author).toEqual(author);
   });
 
+  it('accepts the head branch and co-authors, and leaves them absent otherwise', () => {
+    const coAuthors = [{ name: 'Claude', email: 'noreply@anthropic.com' }];
+    const raw = JSON.stringify({
+      title: 't',
+      headRef: 'claude/x',
+      coAuthors,
+      labels: [],
+      changedFiles: [],
+    });
+    const facts = parseFacts(raw);
+    expect(facts.headRef).toBe('claude/x');
+    expect(facts.coAuthors).toEqual(coAuthors);
+    const plain = parseFacts(JSON.stringify({ title: 't', labels: [], changedFiles: [] }));
+    expect(plain).not.toHaveProperty('headRef');
+    expect(plain).not.toHaveProperty('coAuthors');
+  });
+
+  it('rejects a malformed co-author', () => {
+    const raw = JSON.stringify({
+      title: 't',
+      coAuthors: [{ name: 'x' }],
+      labels: [],
+      changedFiles: [],
+    });
+    expect(() => parseFacts(raw)).toThrow('facts.coAuthors[0].name / email must be strings');
+  });
+
   it('accepts the draft status when present, and leaves it absent otherwise', () => {
     const draft = JSON.stringify({ title: 't', draft: true, labels: [], changedFiles: [] });
     const plain = JSON.stringify({ title: 't', labels: [], changedFiles: [] });

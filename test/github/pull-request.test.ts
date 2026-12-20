@@ -56,6 +56,49 @@ describe.each(await transports())('gatherFacts over %s', (_name, makeClient) => 
     ]);
   });
 
+  it("gathers a person's PR's head branch and commit co-authors", async () => {
+    github.responses.set('repos/o/r/pulls/7', { ...PR, user: { login: 'me', type: 'User' } });
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    github.responses.set(
+      'repos/o/r/pulls/7/commits',
+      pages(
+        [
+          {
+            sha: 'a',
+            author: null,
+            commit: { message: 'x\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>' },
+          },
+        ],
+        [
+          {
+            sha: 'b',
+            author: null,
+            commit: { message: 'y\n\nco-authored-by: Pat <pat@example.com>\n' },
+          },
+        ],
+      ),
+    );
+    const { facts } = await gatherFacts(target());
+    expect(facts.headRef).toBe('feat');
+    expect(facts.coAuthors).toEqual([
+      { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },
+      { name: 'Pat', email: 'pat@example.com' },
+    ]);
+  });
+
+  it("fails closed when a person's PR's commits cannot be read", async () => {
+    github.responses.set('repos/o/r/pulls/7', { ...PR, user: { login: 'me', type: 'User' } });
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    await expect(gatherFacts(target())).rejects.toThrow('could not read repos/o/r/pulls/7/commits');
+  });
+
+  it("doesn't read a bot's PR's commits", async () => {
+    github.responses.set('repos/o/r/pulls/7/files', []);
+    const { facts } = await gatherFacts(target());
+    expect(facts).not.toHaveProperty('coAuthors');
+    expect(github.reads).not.toContain('repos/o/r/pulls/7/commits');
+  });
+
   it('lists every page of changed files', async () => {
     github.responses.set(
       'repos/o/r/pulls/7/files',

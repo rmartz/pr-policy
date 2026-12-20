@@ -5,7 +5,7 @@
  * and who force-pushed the current head (the Dependabot rebuild rule).
  */
 import { DEPENDABOT_LOGIN } from '../checks/dependabot/index.js';
-import type { AuthoredCommit, AutoMergeFacts, CommitAuthorship } from '../policy.js';
+import type { AuthoredCommit, AutoMergeFacts, CoAuthor, CommitAuthorship } from '../policy.js';
 import { clientOf } from './client.js';
 import type { PullRequestTarget } from './pull-request.js';
 
@@ -20,7 +20,7 @@ interface CommitApi {
   sha: string;
   author: { login: string } | null;
   committer?: { login: string } | null;
-  commit: { verification?: { verified: boolean } | null };
+  commit: { message?: string; verification?: { verified: boolean } | null };
 }
 
 /** A PR issue event, reduced to what is read. */
@@ -69,6 +69,27 @@ export async function gatherCommits(target: PullRequestTarget): Promise<CommitAu
   const commits = await readCommits(target);
   if (commits === null) throw new Error(`could not read ${commitsEndpoint(target)}`);
   return authorships(commits);
+}
+
+const CO_AUTHOR_TRAILER = /^co-authored-by:\s*(.*?)\s*<([^<>\s]+)>\s*$/i;
+
+/** The `Co-authored-by` trailers in one commit message. */
+export function coAuthorsOf(message: string): CoAuthor[] {
+  return message.split(/\r?\n/).flatMap((line) => {
+    const match = CO_AUTHOR_TRAILER.exec(line.trim());
+    return match === null ? [] : [{ name: match[1] ?? '', email: match[2] ?? '' }];
+  });
+}
+
+/**
+ * Every `Co-authored-by` trailer on the PR's commits, for the `attribution`
+ * check's agent signal. A failed read throws: an empty list would read as
+ * "no agent co-authored this".
+ */
+export async function gatherCoAuthors(target: PullRequestTarget): Promise<CoAuthor[]> {
+  const commits = await readCommits(target);
+  if (commits === null) throw new Error(`could not read ${commitsEndpoint(target)}`);
+  return commits.flatMap((commit) => coAuthorsOf(commit.commit.message ?? ''));
 }
 
 /** The latest `head_ref_force_pushed` event's actor and the head it pushed. */

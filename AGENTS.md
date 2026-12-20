@@ -2,7 +2,8 @@
 
 This repo is the home of `@rmartz/pr-policy`: a suite of **read-only
 classifiers**. Each one judges a fact about a pull request's **own content**
-(its diff, title, description, and changed paths, plus its auto-merge request)
+(its diff, title, description, changed paths, head branch, and commit
+trailers, plus its auto-merge request)
 against policy. Every check
 reports into **one** `pr-policy` check-run, which the consumer's ruleset
 requires. See

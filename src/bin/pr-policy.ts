@@ -16,6 +16,7 @@ const USAGE = `Usage:
   pr-policy evaluate --sha <sha> [--repo <owner/repo>] [--json] [<policy>]
   pr-policy evaluate --facts <path|-> [<policy>]
   <policy>: [--skip-uat] [--stale-uat <disabled|standard|strict>]
+            [--skip-attribution] [--agent-email <email>]... [--agent-branch-prefix <prefix>]...
 
 --pr     Evaluate a live PR, post the pr-policy check-run and commit status on
          its head, and apply the label edits the checks planned. --json
@@ -28,7 +29,13 @@ const USAGE = `Usage:
          Don't run the UAT gate, for a repo with no user-acceptance testing.
 --stale-uat
          When a push makes a UAT sign-off stale: never (disabled), unless it
-         only updates the branch (standard, the default), or always (strict).`;
+         only updates the branch (standard, the default), or always (strict).
+--skip-attribution
+         Don't check that an agent-made PR's description ends with one
+         attribution footer.
+--agent-email, --agent-branch-prefix
+         Also count a commit co-authored by this email, or a head branch with
+         this prefix, as agent-made. Repeatable; adds to the defaults.`;
 
 async function readInput(path: string): Promise<string> {
   if (path !== '-') return readFile(path, 'utf8');
@@ -49,6 +56,9 @@ async function main(argv: readonly string[]): Promise<number> {
       json: { type: 'boolean' },
       'skip-uat': { type: 'boolean' },
       'stale-uat': { type: 'string' },
+      'skip-attribution': { type: 'boolean' },
+      'agent-email': { type: 'string', multiple: true },
+      'agent-branch-prefix': { type: 'string', multiple: true },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -64,6 +74,11 @@ async function main(argv: readonly string[]): Promise<number> {
   const checks = selectChecks({
     skipUat: values['skip-uat'],
     staleUat: staleUat === undefined ? undefined : parseStaleUat(staleUat),
+    skipAttribution: values['skip-attribution'],
+    agentSignals: {
+      coAuthorEmails: values['agent-email'] ?? [],
+      branchPrefixes: values['agent-branch-prefix'] ?? [],
+    },
   });
 
   if (values.facts !== undefined) {
