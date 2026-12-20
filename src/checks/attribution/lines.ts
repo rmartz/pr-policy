@@ -10,8 +10,6 @@
 /** A run of emoji, with their joiners, skin tones, and presentation selectors. */
 const EMOJI = /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200D|\uFE0F|\u20E3)+/uy;
 const SPACE = /\s+/y;
-/** Emphasis, but not a list marker (`* `). */
-const EMPHASIS = /[_*]+(?!\s)/y;
 /** The robot face, the one emoji that marks a line as an agent's. */
 const ROBOT = '\u{1F916}';
 
@@ -47,6 +45,18 @@ function isThematicBreak(line: string): boolean {
   );
 }
 
+/**
+ * Advance past a run of emphasis (`_`, `*`) at `at`, unless whitespace follows
+ * it: then it is a list marker (`* `), not emphasis. Scanned by hand, since a
+ * lookahead after a repeat could backtrack.
+ */
+function skipEmphasis(line: string, at: number): number {
+  let end = at;
+  while (line[end] === '_' || line[end] === '*') end += 1;
+  const after = line[end];
+  return end > at && after !== undefined && !/\s/.test(after) ? end : at;
+}
+
 /** Advance past `token` at `at` (a sticky pattern), returning the new position. */
 function skip(token: RegExp, line: string, at: number): number {
   token.lastIndex = at;
@@ -58,7 +68,7 @@ function skip(token: RegExp, line: string, at: number): number {
  * emphasis again. Each token is matched once in turn, so nothing backtracks.
  */
 function splitLead(line: string): { robot: boolean; rest: string } {
-  let at = skip(EMPHASIS, line, skip(SPACE, line, 0));
+  let at = skipEmphasis(line, skip(SPACE, line, 0));
   let robot = false;
   for (;;) {
     const from = skip(SPACE, line, at);
@@ -67,7 +77,7 @@ function splitLead(line: string): { robot: boolean; rest: string } {
     robot ||= line.slice(from, next).includes(ROBOT);
     at = next;
   }
-  at = skip(EMPHASIS, line, skip(SPACE, line, at));
+  at = skipEmphasis(line, skip(SPACE, line, at));
   return { robot, rest: line.slice(at).trimStart() };
 }
 
