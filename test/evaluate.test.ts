@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHECKS, selectChecks } from '../src/checks/index.js';
+import { MERGE_HOLD_PHRASE } from '../src/contract.js';
 import { evaluatePolicy } from '../src/evaluate.js';
 import type { Finding, PolicyCheck, PullRequestFacts } from '../src/policy.js';
 import { buildReport } from '../src/report.js';
@@ -19,6 +20,10 @@ function stubCheck(name: string, findings: Finding[], labelsToAdd: string[] = []
 
 const info: Finding = { check: 'a', message: 'fyi', effect: 'info' };
 const hold: Finding = { check: 'b', message: 'waiting on a human', effect: 'hold' };
+const held = (waitingOn: string): Finding => ({
+  ...hold,
+  release: { waitingOn, clearedBy: `${waitingOn}: a person clears it.` },
+});
 const block: Finding = { check: 'c', message: 'bad title', effect: 'block' };
 
 describe('buildReport', () => {
@@ -39,10 +44,33 @@ describe('buildReport', () => {
     expect(report.title).toBe('signed off');
   });
 
-  it('is pending, not failure, when the only gate is a hold', () => {
-    const report = buildReport([info, hold]);
+  it('is held, not failed, when the only gate is a hold, and names what it waits on', () => {
+    const report = buildReport([info, held('UAT sign-off')]);
     expect(report.outcome).toBe('pending');
-    expect(report.title).toBe('Waiting on 1 human sign-off');
+    expect(report.title).toBe('Merge hold, not a CI failure: waiting on UAT sign-off');
+  });
+
+  it('names every wait in one title', () => {
+    const holds = ['#12 to merge', 'CI change approval', 'UAT sign-off'].map(held);
+    expect(buildReport(holds).title).toBe(
+      'Merge hold, not a CI failure: waiting on #12 to merge, CI change approval and UAT sign-off',
+    );
+  });
+
+  it('names the check of a hold that does not say what it waits on', () => {
+    expect(buildReport([hold]).title).toBe(
+      'Merge hold, not a CI failure: waiting on the `b` check',
+    );
+    expect(buildReport([hold]).summary).toContain('- waiting on a human\n');
+  });
+
+  it('opens a held summary with nothing to fix, what clears it, and no invitation to agents', () => {
+    const { summary } = buildReport([info, held('UAT sign-off')]);
+    expect(summary).toMatch(/^\*\*Merge hold, not a CI failure\.\*\* .*nothing broken/);
+    expect(summary).toContain('- UAT sign-off: a person clears it.');
+    expect(summary).toContain('never apply a sign-off label or remove a blocking label');
+    expect(summary).toContain('- ⏳ **b**: waiting on a human');
+    expect(summary).toContain('- ℹ️ **a**: fyi');
   });
 
   it('is failure when anything blocks, even alongside a hold', () => {
@@ -50,12 +78,35 @@ describe('buildReport', () => {
     expect(report.outcome).toBe('failure');
     expect(report.title).toBe('1 blocking policy finding');
   });
+
+  it('never uses the hold phrase when there is something to fix', () => {
+    const report = buildReport([held('UAT sign-off'), block]);
+    expect(`${report.title}\n${report.summary}`.toLowerCase()).not.toContain(MERGE_HOLD_PHRASE);
+  });
+
+  it('separates what to fix from what only holds', () => {
+    expect(buildReport([hold, info, block]).summary).toBe(
+      [
+        '### Fix these',
+        '- ❌ **c**: bad title',
+        '### Only holding the merge (nothing to fix)',
+        '- ⏳ **b**: waiting on a human',
+        '### Notes',
+        '- ℹ️ **a**: fyi',
+      ].join('\n\n'),
+    );
+  });
+
+  it('lists findings plainly when nothing holds', () => {
+    expect(buildReport([info, block]).summary).toBe('- ℹ️ **a**: fyi\n- ❌ **c**: bad title');
+  });
 });
 
 describe('evaluatePolicy', () => {
   it('holds a well-titled code change until UAT is signed off', async () => {
     const report = await evaluatePolicy(pr);
     expect(report.outcome).toBe('pending');
+    expect(report.title).toBe('Merge hold, not a CI failure: waiting on UAT sign-off');
     expect(report.findings.map((finding) => finding.check)).toEqual(['uat']);
     expect(report.labelsToAdd).toEqual(['UAT needed']);
   });
@@ -68,6 +119,7 @@ describe('evaluatePolicy', () => {
         selectChecks({ skipUat: true }),
       );
       expect(report.outcome).toBe('pending');
+      expect(report.title).toContain(`waiting on removal of the \`${label}\` label`);
       expect(report.findings.map((finding) => finding.check)).toEqual(['merge-block']);
     },
   );

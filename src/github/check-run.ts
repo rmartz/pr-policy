@@ -1,11 +1,14 @@
 /**
  * Posting the `pr-policy` verdict: the one check-run, mirrored to a commit status.
  *
- * A `pending` outcome is posted as `in_progress` with no conclusion: GitHub
- * shows it as waiting, and a required check in that state still holds the
- * merge. Because a pending run is never completed by the job that posted it, the
- * next evaluation of the same head **updates** that run instead of creating a
- * new one, so no orphaned pending run is left behind next to the real verdict.
+ * Every verdict posts a completed run, so nothing reads as CI still running. A
+ * held PR (`pending`) concludes `action_required`, which doesn't satisfy a
+ * required check, so it still holds the merge (`neutral` would pass). Its title
+ * and one annotation say it is a hold, not a failure.
+ *
+ * A run left `in_progress` by a release before that change is **updated** to the
+ * new verdict instead of orphaned. A completed run is never updated: annotations
+ * append on every update, so re-posting to one would pile them up.
  *
  * Every verdict is also set as a `pr-policy` **commit status** (#24), and that
  * status is what the merge gate can rely on. A check-run created with
@@ -17,6 +20,7 @@
  */
 import { PR_POLICY_CHECK_NAME } from '../contract.js';
 import type { PolicyEvaluation } from '../evaluate.js';
+import { HOLD_HEADLINE, holdNotice, holdsIn } from '../hold.js';
 import type { PullRequestTarget } from './pull-request.js';
 import { clientOf } from './client.js';
 
@@ -37,13 +41,32 @@ export interface VerdictOptions {
 
 /** The request body for this evaluation's check-run state. */
 export function checkRunBody(evaluation: PolicyEvaluation, now: Date): Record<string, unknown> {
-  const output = { title: evaluation.title, summary: evaluation.summary };
-  if (evaluation.outcome === 'pending') return { status: 'in_progress', output };
+  const held = evaluation.outcome === 'pending';
   return {
     status: 'completed',
-    conclusion: evaluation.outcome,
+    conclusion: held ? 'action_required' : evaluation.outcome,
     completed_at: now.toISOString(),
-    output,
+    output: {
+      title: evaluation.title,
+      summary: evaluation.summary,
+      ...(held ? { annotations: [holdAnnotation(evaluation)] } : {}),
+    },
+  };
+}
+
+/**
+ * The hold notice as an annotation, for readers that list a run's annotations
+ * instead of its summary. An annotation needs a path; `.github` is the one
+ * GitHub's runner uses for a message tied to no file, and the Checks API takes it.
+ */
+function holdAnnotation(evaluation: PolicyEvaluation): Record<string, unknown> {
+  return {
+    path: '.github',
+    start_line: 1,
+    end_line: 1,
+    annotation_level: 'notice',
+    title: HOLD_HEADLINE,
+    message: holdNotice(holdsIn(evaluation.findings)),
   };
 }
 
@@ -86,14 +109,18 @@ export async function postCheckRun(
 /** GitHub rejects a commit-status description longer than this. */
 const STATUS_DESCRIPTION_MAX = 140;
 
-/** The request body for the `pr-policy` commit status mirroring this evaluation. */
+/**
+ * The request body for the `pr-policy` commit status mirroring this evaluation.
+ * Statuses have no `action_required`, so a hold is a `failure` whose description
+ * starts with the hold phrase.
+ */
 export function statusBody(
   evaluation: PolicyEvaluation,
   runUrl: string | undefined,
   name: string = PR_POLICY_CHECK_NAME,
 ): Record<string, unknown> {
   return {
-    state: evaluation.outcome,
+    state: evaluation.outcome === 'success' ? 'success' : 'failure',
     context: name,
     description: evaluation.title.slice(0, STATUS_DESCRIPTION_MAX),
     ...(runUrl ? { target_url: runUrl } : {}),

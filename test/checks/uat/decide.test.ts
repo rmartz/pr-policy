@@ -148,7 +148,8 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     expect(result.staleSignOffs).toEqual([{ label, appliedAt: BEFORE_PUSH }]);
     const lead = result.findings[0]?.message ?? '';
     expect(lead).toContain(`The stale \`${label}\` is being removed; apply it again`);
-    expect(lead.length).toBeLessThanOrEqual(140);
+    const { waitingOn } = result.findings[0]?.release ?? {};
+    expect(waitingOn).toBe(`a fresh UAT sign-off (\`${label}\` predates this head)`);
     expect(lead).not.toContain('remove the label');
     expect(lead).not.toContain('re-apply');
   });
@@ -164,6 +165,7 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
     expect(result.findings[0]?.message).toBe(
       `Waiting for UAT. Remove \`${label}\` and apply it again once the current head is tested.`,
     );
+    expect(result.findings[0]?.release?.waitingOn).toContain('may predate this head');
     expect(result.findings[1]?.message).toContain('remove the label and apply it again');
     expect(result.staleSignOffs).toBeUndefined();
   });
@@ -290,7 +292,9 @@ describe('decideUat — stale and current sign-offs together', () => {
     const { findings, staleSignOffs } = decideUat(facts);
     expect(findings.map((finding) => finding.effect)).toEqual(['hold', 'info', 'info']);
     expect(findings[0]?.message).toContain('are being removed; apply one again');
-    expect(findings[0]?.message.length).toBeLessThanOrEqual(140);
+    expect(findings[0]?.release?.waitingOn).toBe(
+      'a fresh UAT sign-off (`UAT passed` and `no UAT needed` predate this head)',
+    );
     expect(staleSignOffs).toEqual([
       { label: 'UAT passed', appliedAt: BEFORE_PUSH },
       { label: 'no UAT needed', appliedAt: BEFORE_PUSH },
@@ -301,6 +305,7 @@ describe('decideUat — stale and current sign-offs together', () => {
     const result = decideUat(pr({ headPushedAt: PUSHED_AT }));
     expect(result.staleSignOffs).toBeUndefined();
     expect(result.findings[0]?.message).toContain('Apply `UAT passed`');
+    expect(result.findings[0]?.release?.waitingOn).toBe('UAT sign-off');
   });
 
   it('never removes a stale sign-off from a PR that needs no UAT', () => {

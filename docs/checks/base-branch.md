@@ -25,8 +25,8 @@ default branch on its own, from the bottom of the stack up.
 | --------------------------------------------- | -------- | -------- | ---------------- |
 | The default branch                            | any      | none     | passes this gate |
 | The head of an open **epic** PR               | not epic | none     | passes this gate |
-| The head of an open **epic** PR               | epic     | `hold`   | pending          |
-| The head of an open non-epic PR               | any      | `hold`   | pending          |
+| The head of an open **epic** PR               | epic     | `hold`   | merge hold       |
+| The head of an open non-epic PR               | any      | `hold`   | merge hold       |
 | Not the default branch, and no open PR's head | any      | `block`  | red              |
 
 The `epic` label is matched ignoring case, so the fleet roster's `Epic` counts.

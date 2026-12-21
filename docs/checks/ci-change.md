@@ -25,14 +25,14 @@ changes: mixing product code with a CI change never holds on its own. Why is in
 | --------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
 | No workflow change    | none                                                          | removed if stale and unsigned                         |
 | Strengthening only    | one note, plus one per strengthening or shipped-workflow edit | removed if stale and unsigned                         |
-| Loosening, unsigned   | one **hold** (pending) finding, plus one note per indicator   | applied                                               |
+| Loosening, unsigned   | one **hold** finding, plus one note per indicator             | applied                                               |
 | Loosening, signed off | informational only                                            | kept (never removed once `CI change approved` is set) |
 
 "Loosening" here is the verdict name: it covers a changed check as well
 (`CI_CHANGE_VERDICTS` keeps `tightening` and `loosening` for API stability).
 
-An unsigned loosening leaves `pr-policy` **pending**, not failed: nothing is
-broken, the PR is waiting on a person (see
+An unsigned loosening makes `pr-policy` a **merge hold**, not a failure: nothing
+is broken, the PR is waiting on a person (see
 [check-run-contract.md](../check-run-contract.md)). Applying `CI change approved`
 re-runs the check (`labeled`), releases the hold, and titles the check-run
 "CI change signed off". Why the label freezes once signed off is in

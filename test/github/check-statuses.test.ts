@@ -34,9 +34,27 @@ describe('checkStatuses', () => {
     ]);
   });
 
-  it('holds a check on a hold with no block', () => {
-    const findings = [finding('uat', 'hold', 'needs UAT passed')];
-    expect(checkStatuses([{ name: 'uat' }], findings)[0]?.state).toBe('pending');
+  it('fails a held check, saying first that it is a hold', () => {
+    const release = { waitingOn: 'UAT sign-off', clearedBy: 'A person.' };
+    const findings = [{ ...finding('uat', 'hold', 'needs UAT passed'), release }];
+    expect(checkStatuses([{ name: 'uat' }], findings)).toEqual([
+      {
+        check: 'uat',
+        state: 'failure',
+        description: 'Merge hold, not a CI failure: waiting on UAT sign-off',
+        held: true,
+      },
+    ]);
+  });
+
+  it('keeps the hold phrase when a held description is cut', () => {
+    const release = { waitingOn: 'x'.repeat(200), clearedBy: 'A person.' };
+    const [status] = checkStatuses(
+      [{ name: 'uat' }],
+      [{ ...finding('uat', 'hold', 'm'), release }],
+    );
+    expect(status?.description).toHaveLength(140);
+    expect(status?.description).toMatch(/^Merge hold, not a CI failure: /);
   });
 
   it('describes a passing check by its headline', () => {
@@ -61,7 +79,7 @@ describe.each(await transports())('postCheckStatuses over %s', (_name, makeClien
   const target = () => ({ repo: 'o/r', client: makeClient() });
   const statuses = [
     { check: 'title', state: 'success', description: 'Passed' },
-    { check: 'uat', state: 'pending', description: 'waiting' },
+    { check: 'uat', state: 'failure', description: 'waiting', held: true },
   ] as const;
 
   it('posts one status per check under the context prefix', async () => {
@@ -79,7 +97,7 @@ describe.each(await transports())('postCheckStatuses over %s', (_name, makeClien
           target_url: 'https://example/run',
         },
         {
-          state: 'pending',
+          state: 'failure',
           context: 'pr-policy (app) / uat',
           description: 'waiting',
           target_url: 'https://example/run',

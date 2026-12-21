@@ -1,14 +1,14 @@
 ---
 type: Library
 title: Blocking labels
-description: The merge-block check — holds pr-policy pending while a PR carries do not merge, dnm, blocked, escalation needed, or parked, how labels are matched, why it holds rather than blocks, and why any actor's label counts.
+description: The merge-block check — holds pr-policy while a PR carries do not merge, dnm, blocked, escalation needed, or parked, how labels are matched, why it holds rather than blocks, and why any actor's label counts.
 resource: src/checks/merge-block.ts
 tags: [pr-policy, labels, merge-gate]
 ---
 
 # Blocking labels
 
-The `merge-block` check (`src/checks/merge-block.ts`) holds `pr-policy` pending
+The `merge-block` check (`src/checks/merge-block.ts`) holds `pr-policy`
 while the PR carries any of these labels:
 
 | Label               | Usual meaning                                     |
@@ -38,7 +38,7 @@ spelled on the PR. The names are pinned in `src/contract.ts`.
 
 | PR state                    | Findings                      | `pr-policy`      |
 | --------------------------- | ----------------------------- | ---------------- |
-| One or more blocking labels | one `hold` naming every label | pending          |
+| One or more blocking labels | one `hold` naming every label | merge hold       |
 | No blocking label           | none                          | passes this gate |
 
 The caller runs on `labeled` / `unlabeled`, so removing the label re-evaluates

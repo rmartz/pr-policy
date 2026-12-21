@@ -9,7 +9,14 @@
  */
 import type { CI_APPROVAL_NEEDED_LABEL, UAT_NEEDED_LABEL } from '../contract.js';
 import { NO_UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../contract.js';
-import type { CheckResult, PolicyCheck, PullRequestFacts, StaleSignOff } from '../policy.js';
+import type {
+  CheckResult,
+  Finding,
+  HoldRelease,
+  PolicyCheck,
+  PullRequestFacts,
+  StaleSignOff,
+} from '../policy.js';
 
 /** The labels this package owns: it applies and removes them. */
 export type OwnedLabel = typeof CI_APPROVAL_NEEDED_LABEL | typeof UAT_NEEDED_LABEL;
@@ -36,11 +43,16 @@ export interface StaleHeadBoundSignOff extends StaleSignOff {
   label: HeadBoundSignOff;
 }
 
+/** A built-in check's finding. A hold must say what it waits on and who clears it. */
+export type BuiltInFinding =
+  (Finding & { effect: 'hold'; release: HoldRelease }) | (Finding & { effect: 'block' | 'info' });
+
 /**
- * A built-in check's result, whose label edits name only an owned label and
- * whose stale sign-offs name only a head-bound one.
+ * A built-in check's result, whose holds say what clears them, whose label edits
+ * name only an owned label and whose stale sign-offs name only a head-bound one.
  */
 export interface BuiltInCheckResult extends CheckResult {
+  findings: readonly BuiltInFinding[];
   labelsToAdd?: readonly OwnedLabel[];
   labelsToRemove?: readonly OwnedLabel[];
   staleSignOffs?: readonly StaleHeadBoundSignOff[];

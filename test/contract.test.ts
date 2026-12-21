@@ -8,6 +8,7 @@ import {
   DNM_LABEL,
   DO_NOT_MERGE_LABEL,
   EPIC_LABEL,
+  MERGE_HOLD_PHRASE,
   ESCALATION_NEEDED_LABEL,
   NO_UAT_NEEDED_LABEL,
   CONTAINED_BREAK_LABEL,
@@ -23,6 +24,10 @@ import {
 describe('external contract names', () => {
   it('pins the check-run name', () => {
     expect(PR_POLICY_CHECK_NAME).toBe('pr-policy');
+  });
+
+  it('pins the phrase that marks a red verdict as a hold', () => {
+    expect(MERGE_HOLD_PHRASE).toBe('merge hold, not a CI failure');
   });
 
   it('pins the auto-merge arm marker tag, which later releases read back', () => {

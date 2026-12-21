@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Design decisions
-description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a PR waiting on sign-off is pending rather than red, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head but carry over a branch update, why a stale UAT sign-off is removed, why each repo sets how strictly one goes stale, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why parked is a blocking label, why the merge target is policy, why Dependabot PRs are checked against their own description, why an agent-made PR must end with one attribution footer and how agent-made is told, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
+description: Why pr-policy is a suite behind one check-run, why the verdict is mirrored to a commit status, why it is read-only and separate from merge-safety, how the CI approval label is reconciled, why CI sign-off is needed only for a loosened or changed check and how strictly-stricter edits and shipped reusable workflows are judged, why a held PR posts a completed red check that says it is a hold, how the title rules treat `!`, labels, and CI changes, why a dependency major is breaking unless a person waives it, why an own-CI change is never forced to ci, why the UAT gate lives here and classifies on its own since the PR automation was retired, why the uat-label check and the tested alias were dropped, why tests and refactors are UAT-exempt, how a repo turns it off, who can sign off, why both UAT sign-offs are bound to the head but carry over a branch update, why a stale UAT sign-off is removed, why each repo sets how strictly one goes stale, why pr-policy writes a UAT needed label, why a blocking label holds from any actor, why escalation needed is a blocking label again, why parked is a blocking label, why the merge target is policy, why Dependabot PRs are checked against their own description, why an agent-made PR must end with one attribution footer and how agent-made is told, why auto-merge is bound to the change it was armed on and recorded in a marker comment, why a Dependabot rebuild of the same update counts as the same change, and the questions still open.
 tags: [pr-policy, design, decisions]
 ---
 
@@ -157,17 +157,29 @@ multi-line script that starts with `set …`. They are tracked in
 rmartz/pr-policy#136. Each one only holds less on a shipped workflow, so they
 were accepted, documented, rather than holding the whole change back.
 
-### Waiting on a sign-off is pending, not red
+### A hold is a completed red that says it is a hold
 
-Findings carry an effect: `block`, `hold`, or `info`. An unsigned CI loosening
-is a `hold`, so `pr-policy` is posted `in_progress` (pending) while the PR waits
-for `CI change approved`. Red is reserved for problems the author can fix, like
-a bad title.
+Findings carry an effect: `block`, `hold`, or `info`. A `block` is a problem the
+author can fix. A `hold` waits on something else, like `CI change approved` or a
+base PR, and no code change clears it.
 
-A `failure` would read as a broken build and send the PR round a fix pass that
-can't clear a human gate. A `neutral` conclusion avoids the red, but it
-**passes** a required check, which would let the loosening merge unsigned. Pending avoids both: it reads as waiting, and a
-required check that isn't complete still holds the merge.
+A hold used to be posted `in_progress` (pending), so that it wouldn't read as a
+broken build. That was reversed: agents read pending as "CI still running"
+and waited on a check that no run would ever complete. merge-safety changed the
+same way, so the fleet has one convention.
+
+- **`action_required`, not `neutral`.** Only `success`, `skipped` and `neutral`
+  satisfy a required check, so `action_required` still holds the merge and
+  `neutral` would let a loosening merge unsigned. Commit statuses have no such
+  state, so the mirrored status is `failure`.
+- **Red has to explain itself.** Tools count `action_required` as failed, and a
+  red check invites a fix pass that can't clear a human gate. So a hold-only
+  verdict leads with [the hold phrase](check-run-contract.md#merge-hold-not-a-ci-failure-the-hold-phrase),
+  and says nothing needs fixing and who may clear it. With a `block` present the
+  phrase stays out of the title, because there is something to fix.
+- **The library's `outcome` stays `pending`.** It is how callers tell held from
+  blocked, and renaming it would break them. It is a `feat`: what can merge is
+  unchanged.
 
 ### Title rules: `!`, labels, and what counts as CI
 
@@ -472,8 +484,7 @@ Dependabot and other path- or title-exempt PRs are unaffected.
 
 It ships as a `feat`, not a breaking change, following the precedent of binding
 `UAT passed` (rmartz/pr-policy#87). It needs no change in any consumer's code or
-config. It only holds more often, and a hold is pending, never red, cleared by
-re-applying the label. A major would send every consumer a Dependabot major for
+config. It only holds more often, and a hold is cleared by re-applying the label. A major would send every consumer a Dependabot major for
 a tightening they don't have to act on.
 
 The push time must be one the author can't forge, so it comes from GitHub's own

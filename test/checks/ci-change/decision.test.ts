@@ -66,6 +66,7 @@ describe('decideCiChange — findings', () => {
   it('holds (never blocks) an unsigned loosening and lists every indicator', () => {
     const { findings } = decide(LOOSENING, []);
     expect(effects([], LOOSENING)).toContain('hold');
+    expect(decide(LOOSENING, []).findings[0]?.release?.waitingOn).toBe('CI change approval');
     expect(effects([], LOOSENING)).not.toContain('block');
     expect(findings.some((finding) => finding.message.includes('jobs.test'))).toBe(true);
   });

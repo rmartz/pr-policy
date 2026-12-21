@@ -40,7 +40,7 @@ See [docs/okf-format.md](docs/okf-format.md).
 ## The external names are contracts
 
 `PR_POLICY_CHECK_NAME`, the CI gate labels, the UAT sign-off labels, the
-`UAT needed` label, the breaking-waiver label, the blocking labels, the epic
+`UAT needed` label, the merge-hold phrase, the breaking-waiver label, the blocking labels, the epic
 label, and the auto-merge arm marker tag (`src/contract.ts`) are read outside
 this repo. Treat them as frozen; `test/contract.test.ts` pins them, and
 `local/no-contract-literal` keeps the source on the constants. See
@@ -63,8 +63,11 @@ Invariants that hold whatever a future change looks like:
   package.
 - **Never `CI change approved`.** This package never applies it. That label is
   the human act the CI gate exists to require.
-- **Waiting on a human is a `hold`, never a `block`.** A human-gated finding
-  leaves `pr-policy` pending; red is reserved for problems the author can fix.
+- **Waiting on a human is a `hold`, never a `block`.** Both are red and both
+  stop the merge, so a hold-only verdict must say it is a hold: its title and
+  its commit statuses start with `MERGE_HOLD_PHRASE`, and its summary says
+  nothing needs fixing and who may clear it. A verdict with a `block` never
+  carries the phrase.
 - **Content, not history.** A check's input is the PR's current state: its
   content (its commits' `Co-authored-by` trailers and head branch included:
   they are what the PR is, not how it got there), who applied each sign-off label on it and when (against the head's

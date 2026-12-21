@@ -9,8 +9,8 @@ tags: [pr-policy, uat, sign-off, merge-gate]
 # UAT sign-off
 
 The `uat` check (`src/checks/uat/`) makes user-acceptance testing a hard merge
-gate. It **holds by default**: `pr-policy` stays pending until one of these is
-true.
+gate. It **holds by default**: `pr-policy` reports a merge hold until one of
+these is true.
 
 1. **The PR doesn't need UAT.** Every path is in an exempt category (below), or
    the title is a [`refactor`](#refactors).
@@ -131,10 +131,10 @@ person".
 | -------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- |
 | Trivial                                | `info`: the categories it touches                                                                 | passes this gate |
 | Trusted sign-off label                 | `info` headline: label and who                                                                    | passes this gate |
-| Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | pending          |
+| Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | merge hold       |
 | Sign-off carried over branch updates   | `info` headline: label, who, and that it carried over                                             | passes this gate |
-| Sign-off before the head, not carried  | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
-| No sign-off label                      | `hold`                                                                                            | pending          |
+| Sign-off before the head, not carried  | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | merge hold       |
+| No sign-off label                      | `hold`                                                                                            | merge hold       |
 
 The caller runs on `labeled` / `unlabeled`, so applying a label re-evaluates
 the PR straight away. See the Action's consumer guide in

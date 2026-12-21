@@ -1,7 +1,7 @@
 /**
  * Check 4: blocking labels. While a PR carries `do not merge`, `dnm`,
- * `blocked`, `escalation needed`, or `parked`, this check holds `pr-policy`
- * pending, so the label stops every merge path: a person pressing merge, native
+ * `blocked`, `escalation needed`, or `parked`, this check holds `pr-policy`,
+ * so the label stops every merge path: a person pressing merge, native
  * auto-merge, or bot-automerge. Removing the label clears it.
  *
  * It holds rather than blocks: the label records a decision a person owns, and
@@ -31,12 +31,17 @@ export function decideMergeBlock(pr: PullRequestFacts): BuiltInCheckResult {
   const present = pr.labels.filter((label) => BLOCKING.has(normalizeLabel(label)));
   if (present.length === 0) return { findings: [] };
   const names = present.map((label) => `\`${label}\``).join(', ');
+  const labels = present.length === 1 ? 'label' : 'labels';
   return {
     findings: [
       {
         check: MERGE_BLOCK_CHECK,
-        message: `Held by ${names}. The PR can merge once ${present.length === 1 ? 'the label is' : 'the labels are'} removed.`,
+        message: `Held by ${names}. The PR can merge once whoever decides on the hold removes the ${labels}.`,
         effect: 'hold',
+        release: {
+          waitingOn: `removal of the ${names} ${labels}`,
+          clearedBy: `**Blocking ${labels}:** the person who decides on the hold removes ${names}.`,
+        },
       },
     ],
   };

@@ -10,8 +10,8 @@ import {
   CONTAINED_BREAK_LABEL,
   RELEASE_PLEASE_PENDING_LABEL,
 } from '../../contract.js';
-import type { Finding, PullRequestFacts } from '../../policy.js';
-import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
+import type { PullRequestFacts } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult, BuiltInFinding } from '../built-in.js';
 import { signOffState } from '../../sign-off.js';
 import {
   COMMIT_TYPES,
@@ -30,7 +30,7 @@ export const TITLE_CHECK = 'title';
 
 const FUNCTIONAL = FUNCTIONAL_TYPES.map((type) => `\`${type}\``).join('/');
 
-function block(message: string): Finding {
+function block(message: string): BuiltInFinding {
   return { check: TITLE_CHECK, message, effect: 'block' };
 }
 
@@ -68,7 +68,7 @@ function titleRules(pr: PullRequestFacts, text: string): BuiltInCheckResult {
     };
   }
 
-  const findings: Finding[] = [];
+  const findings: BuiltInFinding[] = [];
   const functional = isFunctionalType(title.type);
   const breakingTitle = `${title.type}${title.scope ? `(${title.scope})` : ''}!: ${title.subject}`;
   const breakingLabel = labels.has(BREAKING_CHANGE_LABEL);

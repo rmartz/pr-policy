@@ -52,28 +52,30 @@ describe('decideMergeBlock', () => {
     expect(findings).toEqual([
       {
         check: 'merge-block',
-        message: 'Held by `escalation needed`. The PR can merge once the label is removed.',
+        message:
+          'Held by `escalation needed`. The PR can merge once whoever decides on the hold removes the label.',
         effect: 'hold',
+        release: {
+          waitingOn: 'removal of the `escalation needed` label',
+          clearedBy:
+            '**Blocking label:** the person who decides on the hold removes `escalation needed`.',
+        },
       },
     ]);
   });
 
   it('holds a parked PR, naming the label as spelled', () => {
     const { findings } = decideMergeBlock(pr(['Parked', 'UI']));
-    expect(findings).toEqual([
-      {
-        check: 'merge-block',
-        message: 'Held by `Parked`. The PR can merge once the label is removed.',
-        effect: 'hold',
-      },
-    ]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain('Held by `Parked`.');
+    expect(findings[0]?.release?.waitingOn).toBe('removal of the `Parked` label');
   });
 
   it('names every blocking label in one finding, as spelled on the PR', () => {
     const { findings } = decideMergeBlock(pr(['Blocked', 'dnm', 'UI']));
     expect(findings).toHaveLength(1);
     expect(findings[0]?.message).toContain('`Blocked`, `dnm`');
-    expect(findings[0]?.message).toContain('labels are removed');
+    expect(findings[0]?.message).toContain('removes the labels');
   });
 
   it('never plans a label edit', () => {

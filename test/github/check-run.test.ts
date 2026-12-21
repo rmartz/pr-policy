@@ -23,10 +23,30 @@ beforeEach(() => {
 });
 
 describe('checkRunBody', () => {
-  it('posts pending as in_progress with no conclusion', () => {
-    const body = checkRunBody(evaluation('pending'), now);
-    expect(body.status).toBe('in_progress');
-    expect(body).not.toHaveProperty('conclusion');
+  it('completes a hold as action_required, with one notice saying it is a hold', () => {
+    const finding = { check: 'uat', message: 'Waiting for UAT.', effect: 'hold' } as const;
+    const body = checkRunBody({ ...evaluation('pending'), findings: [finding] }, now);
+    expect(body).toMatchObject({
+      status: 'completed',
+      conclusion: 'action_required',
+      completed_at: now.toISOString(),
+      output: {
+        annotations: [
+          {
+            path: '.github',
+            start_line: 1,
+            end_line: 1,
+            annotation_level: 'notice',
+            title: 'Merge hold, not a CI failure',
+            message: expect.stringContaining('- Waiting for UAT.'),
+          },
+        ],
+      },
+    });
+  });
+
+  it.each(['success', 'failure'] as const)('annotates nothing on %s', (outcome) => {
+    expect(checkRunBody(evaluation(outcome), now).output).toEqual({ title: 't', summary: 's' });
   });
 
   it('completes success and failure with that conclusion', () => {
@@ -53,7 +73,29 @@ describe.each(await transports())('postCheckRun over %s', (_name, makeClient) =>
     ]);
   });
 
-  it('updates the open pending run instead of leaving it orphaned', async () => {
+  it('completes a run an earlier release left in_progress instead of orphaning it', async () => {
+    github.responses.set(RUNS, { check_runs: [{ id: 42, status: 'in_progress' }] });
+    await postCheckRun(target(), 'sha1', evaluation('pending'));
+    expect(github.writes).toMatchObject([
+      {
+        method: 'PATCH',
+        path: 'repos/o/r/check-runs/42',
+        body: { status: 'completed', conclusion: 'action_required' },
+      },
+    ]);
+  });
+
+  it('re-posts a hold as a new run, so annotations never pile up on one', async () => {
+    github.responses.set(RUNS, {
+      check_runs: [{ id: 42, status: 'completed', conclusion: 'action_required' }],
+    });
+    await postCheckRun(target(), 'sha1', evaluation('pending'));
+    expect(github.writes.map(({ method, path }) => [method, path])).toEqual([
+      ['POST', 'repos/o/r/check-runs'],
+    ]);
+  });
+
+  it('updates an open run to a passing verdict too', async () => {
     github.responses.set(RUNS, { check_runs: [{ id: 42, status: 'in_progress' }] });
     await postCheckRun(target(), 'sha1', evaluation('success'));
     expect(github.writes.map(({ method, path }) => [method, path])).toEqual([
@@ -91,7 +133,7 @@ describe('statusBody', () => {
   it.each([
     ['success', 'success'],
     ['failure', 'failure'],
-    ['pending', 'pending'],
+    ['pending', 'failure'],
   ] as const)('maps a %s verdict to the %s status state', (outcome, state) => {
     expect(statusBody(evaluation(outcome), undefined)).toEqual({
       state,
@@ -127,7 +169,7 @@ describe.each(await transports())('postVerdict over %s', (_name, makeClient) => 
     await postVerdict(target(), 'sha1', evaluation('pending'));
     expect(github.writes.some((write) => write.path === 'repos/o/r/check-runs')).toBe(true);
     expect(statuses()).toMatchObject([
-      { path: 'repos/o/r/statuses/sha1', body: { state: 'pending', context: 'pr-policy' } },
+      { path: 'repos/o/r/statuses/sha1', body: { state: 'failure', context: 'pr-policy' } },
     ]);
   });
 
