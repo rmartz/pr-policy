@@ -68,8 +68,8 @@ export const SIGN_OFF_LABELS = [
  * `dnm` is shorthand for `do not merge`. `escalation needed` is an agent's
  * verdict that a person must decide, such as the `/review` skill's
  * `escalation-needed`. `parked` holds a PR on purpose, from all activity, while
- * its value is decided; only the user puts it on or takes it off, and nothing
- * removes it automatically.
+ * a person decides its value; by convention only that person puts it on or
+ * takes it off, and nothing removes it automatically.
  */
 export const DO_NOT_MERGE_LABEL = 'do not merge';
 export const DNM_LABEL = 'dnm';

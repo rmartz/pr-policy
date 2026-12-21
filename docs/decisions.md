@@ -350,7 +350,7 @@ lookup (a non-collaborator's 404) is `none`, so the gate fails closed.
 
 ### A blocking label holds, from anyone
 
-`do not merge`, `dnm`, `blocked`, and `escalation needed` are enforced here
+The blocking labels (`BLOCKING_LABELS` in `src/contract.ts`) are enforced here
 because `pr-policy` is the one required check every merge path waits on, so
 neither a person nor auto-merge can merge past them. The label is a fact about
 the PR's current state, so it fits "content, not history".
@@ -376,12 +376,17 @@ makes the escalation stick until a person removes the label.
 
 ### `parked` holds the merge
 
-`parked` marks a PR held on purpose while the user decides its value: no merge,
-rebase, review, UAT or other automated work while it is on. Only the user
-applies or removes it, and unlike `blocked` nothing removes it automatically.
-The agents and skills honor the rest of that meaning; pr-policy's part is the
-merge, for the same reason as `escalation needed`: an armed auto-merge or
-bot-automerge would otherwise merge a parked PR with no person deciding.
+`parked` marks a PR held on purpose while a person decides whether it is worth
+having: by the fleet's convention, no merge, rebase, review, UAT or other
+automated work while it is on, and only that person applies or removes it, with
+nothing removing it automatically. Agents and skills honor the rest of that
+meaning; pr-policy's part is the merge, for the same reason as
+`escalation needed`: an armed auto-merge or bot-automerge would otherwise merge
+a parked PR with no person deciding. Like every blocking label, it holds from
+any actor.
+
+It ships as a `feat`, not a breaking change: it only holds more often, and a
+consumer needs no code or config change.
 
 ### Dependabot PRs are checked against their own description
 

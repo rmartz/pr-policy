@@ -17,7 +17,7 @@ while the PR carries any of these labels:
 | `dnm`               | Shorthand for `do not merge`.                     |
 | `blocked`           | Waiting on something outside the PR.              |
 | `escalation needed` | An agent's verdict that a person must decide it.  |
-| `parked`            | Held on purpose while the user decides its value. |
+| `parked`            | Held on purpose while a person decides its value. |
 
 Because `pr-policy` is a required check, the label stops every merge path: a
 person pressing merge, native auto-merge, and bot-automerge. `escalation needed`
@@ -26,10 +26,11 @@ bot-automerge re-arms a Dependabot patch or minor on every rebuild, so without
 the hold an escalated PR could merge with no person looking. See
 [decisions](../decisions.md#escalation-needed-holds-the-merge).
 
-`parked` holds a PR from all activity, not only merging, while the user decides
-whether it is worth having. Only the user puts it on or takes it off, and
-nothing removes it automatically. Here it does what every blocking label does:
-it holds the merge. See [decisions](../decisions.md#parked-holds-the-merge).
+`parked` holds a PR from all activity, not only merging, while a person decides
+whether it is worth having. By convention only that person puts it on or takes
+it off, and nothing removes it automatically; pr-policy honors it from anyone,
+like every blocking label. Here it does what every blocking label does: it
+holds the merge. See [decisions](../decisions.md#parked-holds-the-merge).
 
 Matching ignores case and treats `-`, `_`, and spaces alike, so `Do Not Merge`,
 `do-not-merge`, and `DO_NOT_MERGE` all count. The finding names each label as
@@ -45,8 +46,8 @@ the PR straight away.
 
 ## A hold, not a block
 
-The label records a decision a person owns: a person's veto, or an agent's
-verdict that a person must decide. The author can't clear it by changing the
+The label records a decision a person owns: a person's veto, an agent's
+verdict that a person must decide, or a deliberate park. The author can't clear it by changing the
 PR's content, only a person removing the label can. That is the definition of a
 [hold](../check-run-contract.md#pr-policy-the-check-run).
 

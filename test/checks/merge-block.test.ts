@@ -58,7 +58,7 @@ describe('decideMergeBlock', () => {
     ]);
   });
 
-  it('holds a parked PR until the user takes the label off', () => {
+  it('holds a parked PR, naming the label as spelled', () => {
     const { findings } = decideMergeBlock(pr(['Parked', 'UI']));
     expect(findings).toEqual([
       {
