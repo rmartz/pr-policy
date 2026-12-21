@@ -60,14 +60,17 @@ describe('evaluatePolicy', () => {
     expect(report.labelsToAdd).toEqual(['UAT needed']);
   });
 
-  it('holds a PR carrying a blocking label, even one that would otherwise pass', async () => {
-    const report = await evaluatePolicy(
-      { ...pr, labels: ['do not merge'] },
-      selectChecks({ skipUat: true }),
-    );
-    expect(report.outcome).toBe('pending');
-    expect(report.findings.map((finding) => finding.check)).toEqual(['merge-block']);
-  });
+  it.each(['do not merge', 'parked'])(
+    'holds a PR carrying `%s`, even one that would otherwise pass',
+    async (label) => {
+      const report = await evaluatePolicy(
+        { ...pr, labels: [label] },
+        selectChecks({ skipUat: true }),
+      );
+      expect(report.outcome).toBe('pending');
+      expect(report.findings.map((finding) => finding.check)).toEqual(['merge-block']);
+    },
+  );
 
   it('passes a well-titled docs-only PR outright', async () => {
     expect((await evaluatePolicy({ ...pr, changedFiles: ['README.md'] })).outcome).toBe('success');

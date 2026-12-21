@@ -143,7 +143,7 @@ wrapper Action that absorbs its CLI's major. Applied by a trusted user, it
 clears the [title check](checks/title.md#waiving-a-dependency-major)'s
 dependency-major rule, so the PR releases without `!`. It waives nothing else.
 
-## `do not merge`, `dnm`, `blocked`, and `escalation needed`: the blocking labels
+## `do not merge`, `dnm`, `blocked`, `escalation needed`, and `parked`: the blocking labels
 
 Read-only here. **This package never applies or removes them.** While any one is
 on the PR, the [merge-block check](checks/merge-block.md) holds `pr-policy`
