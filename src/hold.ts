@@ -11,13 +11,21 @@ import type { Finding } from './policy.js';
 /** The contract phrase as a sentence start, which leads every held title. */
 export const HOLD_HEADLINE = `${MERGE_HOLD_PHRASE.charAt(0).toUpperCase()}${MERGE_HOLD_PHRASE.slice(1)}`;
 
-const AGENT_NOTE =
-  'Agents: never apply a sign-off label or remove a blocking label on your own authority. ' +
-  'Leave the hold in place and report what the PR is waiting on.';
+/**
+ * Naming the label that clears a hold can read as an invitation, so every hold
+ * comes with the limit. The repo's process does give some sign-offs to a
+ * session, so this is a boundary, not a ban.
+ */
+export const AGENT_NOTE =
+  'Agents: this is not permission to apply a sign-off label or remove a blocking label. ' +
+  'Do either only when the person who decides has told you to, or when the documented process ' +
+  'gives that step to your session. Otherwise leave the hold in place and report what the PR ' +
+  'is waiting on.';
 
 const NOTHING_TO_FIX =
-  `\`${PR_POLICY_CHECK_NAME}\` found nothing broken in this PR's code or CI, so there is nothing to fix. ` +
-  'This check is red only to stop the PR merging out of process.';
+  `\`${PR_POLICY_CHECK_NAME}\` reports nothing broken in this PR's code or CI, and nothing needs ` +
+  'fixing to clear this check. It is red only to stop the PR merging out of process. ' +
+  'Any other failing check is separate.';
 
 /** The findings that hold the merge. */
 export function holdsIn(findings: readonly Finding[]): Finding[] {

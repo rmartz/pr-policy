@@ -40,9 +40,9 @@ See [docs/okf-format.md](docs/okf-format.md).
 ## The external names are contracts
 
 `PR_POLICY_CHECK_NAME`, the CI gate labels, the UAT sign-off labels, the
-`UAT needed` label, the merge-hold phrase, the breaking-waiver label, the blocking labels, the epic
-label, and the auto-merge arm marker tag (`src/contract.ts`) are read outside
-this repo. Treat them as frozen; `test/contract.test.ts` pins them, and
+`UAT needed` label, the merge-hold phrase, the breaking-waiver label, the
+blocking labels, the epic label, and the auto-merge arm marker tag
+(`src/contract.ts`) are read outside this repo. Treat them as frozen; `test/contract.test.ts` pins them, and
 `local/no-contract-literal` keeps the source on the constants. See
 [docs/check-run-contract.md](docs/check-run-contract.md).
 

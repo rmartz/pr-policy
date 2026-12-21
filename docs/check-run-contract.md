@@ -41,18 +41,21 @@ place, so it isn't orphaned beside the real verdict.
 
 A verdict that only holds is red, but there is nothing to fix. Its title is
 `Merge hold, not a CI failure: waiting on …`, naming each thing it waits on:
-`UAT sign-off`, `CI change approval`, ``removal of the `parked` label``, or
-`#12 to merge`. The phrase (`MERGE_HOLD_PHRASE`) is a contract shared with
+`UAT sign-off` (or a fresh one, when a stale one is on the PR),
+`CI change approval`, ``removal of the `parked` label``, or `#12 to merge`. The phrase (`MERGE_HOLD_PHRASE`) is a contract shared with
 merge-safety: agents' tools match it, ignoring case, in the check-run title or
 the status description, to tell a hold from a CI failure. It comes first so the
 140-character cut on a status description can't drop it.
 
-- The summary opens by saying nothing is broken, what clears the hold, and who
-  may do that. It tells agents not to apply a sign-off or remove a blocking label
-  on their own authority. One `notice` annotation says the same, on the path
-  `.github`, because an annotation needs a path and this one belongs to no file.
+- The summary opens by saying `pr-policy` reports nothing broken, what clears the
+  hold, and who may do that. It tells agents that this is no permission to apply a
+  sign-off or remove a blocking label unless the person who decides said so or the
+  documented process gives them that step. One `notice` annotation says the same,
+  on the path `.github`, because an annotation needs a path and this one belongs
+  to no file.
 - With a `block` present, the title is the block's and **never carries the
-  phrase**. The summary lists what to fix apart from what only holds.
+  phrase**. The summary lists what to fix apart from what only holds, with the same
+  note to agents.
 - A library caller tells the two apart by `outcome`: `pending` is held,
   `failure` is blocked. The CLI exits 0 on a hold.
 
@@ -75,9 +78,9 @@ both a CI sign-off and UAT holds twice, and the title names both.
 ### The commit status is what the gate relies on
 
 Every verdict also sets a commit status with the context `pr-policy`: `success`,
-or `failure` for a block or a hold. The check-run's title becomes its description, cut to GitHub's
-140-character limit, and it links the Actions run when there is one. The status
-exists because the check-run alone can leave a PR `BLOCKED` while every check
+or `failure` for a block or a hold. The check-run's title becomes its
+description, cut to GitHub's 140-character limit, and it links the Actions run
+when there is one. The status exists because the check-run alone can leave a PR `BLOCKED` while every check
 shows green (rmartz/merge-safety#73):
 
 - A check-run created with `GITHUB_TOKEN` gets no check suite of its own. GitHub

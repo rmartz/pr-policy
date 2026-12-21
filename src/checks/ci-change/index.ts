@@ -103,7 +103,7 @@ export function decideCiChange(classification: Classification, pr: CiFacts): Bui
         effect: 'hold',
         release: {
           waitingOn: 'CI change approval',
-          clearedBy: `**CI change approval:** a person with write access reviews the CI change and applies \`${CI_CHANGE_APPROVED_LABEL}\`.`,
+          clearedBy: `CI change approval: a person with write access reviews the CI change and applies \`${CI_CHANGE_APPROVED_LABEL}\`.`,
         },
       };
   return {

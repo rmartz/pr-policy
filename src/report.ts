@@ -1,4 +1,4 @@
-import { HOLD_HEADLINE, holdNotice, holdTitle, holdsIn } from './hold.js';
+import { AGENT_NOTE, HOLD_HEADLINE, holdNotice, holdTitle, holdsIn } from './hold.js';
 import type { Finding, FindingEffect } from './policy.js';
 
 /**
@@ -45,6 +45,7 @@ function mixedSummary(findings: readonly Finding[]): string {
       findings.filter((finding) => finding.effect === 'block'),
     ),
     ...section('Only holding the merge (nothing to fix)', holdsIn(findings)),
+    AGENT_NOTE,
     ...section(
       'Notes',
       findings.filter((finding) => finding.effect === 'info'),

@@ -55,7 +55,7 @@ function releaseOf(
   return {
     waitingOn:
       stale.length > 0 ? `a fresh UAT sign-off (${names} ${verb} this head)` : 'UAT sign-off',
-    clearedBy: `**UAT sign-off:** a person tests the current head and OKs it, and \`${UAT_PASSED_LABEL}\` records that. For a minor change, the session that tested the current head may apply \`${NO_UAT_NEEDED_LABEL}\` once its evidence is on the PR. Either counts only from an account with write access.`,
+    clearedBy: `UAT sign-off: a person tests the current head and OKs it, recorded as \`${UAT_PASSED_LABEL}\`. \`${NO_UAT_NEEDED_LABEL}\` is only for a minor change that the documented process lets a session test itself, with the evidence on the PR. Either counts only from an account with write access.`,
   };
 }
 
@@ -216,9 +216,9 @@ function signOffFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
 }
 
 /**
- * The hold message in the check-run's findings. When a stale sign-off is being removed it says so, so
- * the person knows applying it again is all that's left. It is worded so it
- * stays true if the removal is skipped; the `info` finding says what to do then.
+ * The hold message in the check-run's findings. When a stale sign-off is being
+ * removed it says so, so the person knows applying it again is all that's left.
+ * It is worded so it stays true if the removal is skipped; the `info` finding says what to do then.
  * A stale sign-off that is kept is still on the PR, where applying it again
  * records nothing, so the message asks for it to be removed first.
  */

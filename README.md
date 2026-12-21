@@ -8,8 +8,8 @@ Each policy rule is a small read-only classifier. All of them report into **one*
 `pr-policy` check-run, which the consumer's ruleset requires. A fixable problem
 (a bad title) fails it. A PR that is only waiting, on a human sign-off or another
 PR, gets a red check titled "Merge hold, not a CI failure", which says what it
-waits on and that nothing needs fixing. Either stops the merge. Adding a rule later never adds a
-new required-status name.
+waits on and that nothing needs fixing. Either stops the merge. Adding a rule
+later never adds a new required-status name.
 
 ## Checks
 

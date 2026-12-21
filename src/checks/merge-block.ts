@@ -40,7 +40,7 @@ export function decideMergeBlock(pr: PullRequestFacts): BuiltInCheckResult {
         effect: 'hold',
         release: {
           waitingOn: `removal of the ${names} ${labels}`,
-          clearedBy: `**Blocking ${labels}:** the person who decides on the hold removes ${names}.`,
+          clearedBy: `Blocking ${labels}: the person who decides on the hold removes ${names}.`,
         },
       },
     ],

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECKS, selectChecks } from '../src/checks/index.js';
 import { MERGE_HOLD_PHRASE } from '../src/contract.js';
 import { evaluatePolicy } from '../src/evaluate.js';
+import { AGENT_NOTE } from '../src/hold.js';
 import type { Finding, PolicyCheck, PullRequestFacts } from '../src/policy.js';
 import { buildReport } from '../src/report.js';
 
@@ -67,8 +68,11 @@ describe('buildReport', () => {
   it('opens a held summary with nothing to fix, what clears it, and no invitation to agents', () => {
     const { summary } = buildReport([info, held('UAT sign-off')]);
     expect(summary).toMatch(/^\*\*Merge hold, not a CI failure\.\*\* .*nothing broken/);
+    expect(summary).toContain('Any other failing check is separate.');
     expect(summary).toContain('- UAT sign-off: a person clears it.');
-    expect(summary).toContain('never apply a sign-off label or remove a blocking label');
+    expect(summary).toContain(
+      'not permission to apply a sign-off label or remove a blocking label',
+    );
     expect(summary).toContain('- ⏳ **b**: waiting on a human');
     expect(summary).toContain('- ℹ️ **a**: fyi');
   });
@@ -80,8 +84,13 @@ describe('buildReport', () => {
   });
 
   it('never uses the hold phrase when there is something to fix', () => {
-    const report = buildReport([held('UAT sign-off'), block]);
-    expect(`${report.title}\n${report.summary}`.toLowerCase()).not.toContain(MERGE_HOLD_PHRASE);
+    // Matched as readers do, ignoring case. The held report proves the match works.
+    const says = (findings: Finding[]) => {
+      const { title, summary } = buildReport(findings);
+      return `${title}\n${summary}`.toLowerCase().includes(MERGE_HOLD_PHRASE.toLowerCase());
+    };
+    expect(says([held('UAT sign-off')])).toBe(true);
+    expect(says([held('UAT sign-off'), block])).toBe(false);
   });
 
   it('separates what to fix from what only holds', () => {
@@ -91,6 +100,7 @@ describe('buildReport', () => {
         '- ❌ **c**: bad title',
         '### Only holding the merge (nothing to fix)',
         '- ⏳ **b**: waiting on a human',
+        AGENT_NOTE,
         '### Notes',
         '- ℹ️ **a**: fyi',
       ].join('\n\n'),

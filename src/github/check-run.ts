@@ -57,7 +57,8 @@ export function checkRunBody(evaluation: PolicyEvaluation, now: Date): Record<st
 /**
  * The hold notice as an annotation, for readers that list a run's annotations
  * instead of its summary. An annotation needs a path; `.github` is the one
- * GitHub's runner uses for a message tied to no file, and the Checks API takes it.
+ * GitHub's runner uses for a message tied to no file, and other actions post it
+ * through the Checks API.
  */
 function holdAnnotation(evaluation: PolicyEvaluation): Record<string, unknown> {
   return {

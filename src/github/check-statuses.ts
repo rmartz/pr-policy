@@ -1,8 +1,9 @@
 /**
  * One informational commit status per policy check (`pr-policy / title`), so a
  * PR's status list shows which check failed, which only holds the merge and
- * which passed, without opening the check-run. Moved here from rmartz/pr-policy-action
- * so every wrapper (the Action, a hosted App) posts the same statuses.
+ * which passed, without opening the check-run. Moved here from
+ * rmartz/pr-policy-action so every wrapper (the Action, a hosted App) posts the
+ * same statuses.
  *
  * These are informational: the `pr-policy` verdict status is the gate, and it is
  * posted by `postVerdict` whatever happens here.

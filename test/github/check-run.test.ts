@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PolicyEvaluation } from '../../src/evaluate.js';
+import { buildReport } from '../../src/report.js';
 import { github, transports } from './fake-github.js';
 
 // GitHub is a boundary: both transports read and write the same fake API.
@@ -145,6 +146,14 @@ describe('statusBody', () => {
   it('truncates the description to GitHub’s 140-character limit', () => {
     const long = { ...evaluation('failure'), title: 'x'.repeat(200) };
     expect(statusBody(long, undefined).description).toHaveLength(140);
+  });
+
+  it('leads a held description with the hold phrase, even when cut', () => {
+    const release = { waitingOn: 'x'.repeat(200), clearedBy: 'A person.' };
+    const report = buildReport([{ check: 'uat', message: 'm', effect: 'hold', release }]);
+    const { description } = statusBody({ ...evaluation('pending'), ...report }, undefined);
+    expect(description).toHaveLength(140);
+    expect(description).toMatch(/^Merge hold, not a CI failure: waiting on x/);
   });
 
   it('names the status context after a shadow name', () => {

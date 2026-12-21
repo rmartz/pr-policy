@@ -58,7 +58,7 @@ describe('decideMergeBlock', () => {
         release: {
           waitingOn: 'removal of the `escalation needed` label',
           clearedBy:
-            '**Blocking label:** the person who decides on the hold removes `escalation needed`.',
+            'Blocking label: the person who decides on the hold removes `escalation needed`.',
         },
       },
     ]);
