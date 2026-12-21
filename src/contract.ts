@@ -67,17 +67,21 @@ export const SIGN_OFF_LABELS = [
  * `pr-policy` while any of them is present, and never applies or removes one.
  * `dnm` is shorthand for `do not merge`. `escalation needed` is an agent's
  * verdict that a person must decide, such as the `/review` skill's
- * `escalation-needed`.
+ * `escalation-needed`. `parked` holds a PR on purpose, from all activity, while
+ * a person decides its value; by convention only that person puts it on or
+ * takes it off, and nothing removes it automatically.
  */
 export const DO_NOT_MERGE_LABEL = 'do not merge';
 export const DNM_LABEL = 'dnm';
 export const BLOCKED_LABEL = 'blocked';
 export const ESCALATION_NEEDED_LABEL = 'escalation needed';
+export const PARKED_LABEL = 'parked';
 export const BLOCKING_LABELS = [
   DO_NOT_MERGE_LABEL,
   DNM_LABEL,
   BLOCKED_LABEL,
   ESCALATION_NEEDED_LABEL,
+  PARKED_LABEL,
 ] as const;
 
 /**

@@ -27,7 +27,7 @@ describe('decideMergeBlock', () => {
   });
 
   it('reports nothing for a PR with no blocking label', () => {
-    expect(effects(['approved', 'UI', 'blocked-by-design'])).toEqual([]);
+    expect(effects(['approved', 'UI', 'blocked-by-design', 'parking', 'unparked'])).toEqual([]);
   });
 
   it('matches regardless of case and separators', () => {
@@ -39,6 +39,9 @@ describe('decideMergeBlock', () => {
       'Escalation-Needed',
       'escalation_needed',
       'ESCALATION NEEDED',
+      'Parked',
+      'PARKED',
+      ' parked ',
     ]) {
       expect(effects([label])).toEqual(['hold']);
     }
@@ -50,6 +53,17 @@ describe('decideMergeBlock', () => {
       {
         check: 'merge-block',
         message: 'Held by `escalation needed`. The PR can merge once the label is removed.',
+        effect: 'hold',
+      },
+    ]);
+  });
+
+  it('holds a parked PR, naming the label as spelled', () => {
+    const { findings } = decideMergeBlock(pr(['Parked', 'UI']));
+    expect(findings).toEqual([
+      {
+        check: 'merge-block',
+        message: 'Held by `Parked`. The PR can merge once the label is removed.',
         effect: 'hold',
       },
     ]);
