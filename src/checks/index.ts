@@ -1,5 +1,8 @@
 import type { PolicyCheck } from '../policy.js';
 import type { BuiltInCheck } from './built-in.js';
+import { attributionCheck, attributionCheckFor } from './attribution/index.js';
+import { addsSignals, withSignals } from './attribution/signals.js';
+import type { AgentSignals } from './attribution/signals.js';
 import { autoMergeCheck } from './auto-merge/index.js';
 import { baseBranchCheck } from './base-branch.js';
 import { ciChangeCheck } from './ci-change/index.js';
@@ -20,6 +23,7 @@ export const CHECKS: readonly BuiltInCheck[] = [
   autoMergeCheck,
   baseBranchCheck,
   titleCheck,
+  attributionCheck,
   ciChangeCheck,
   uatCheck,
   dependabotCheck,
@@ -38,6 +42,13 @@ export interface PolicyOptions {
    * Nothing to set with `skipUat`.
    */
   staleUat?: StaleUatMode;
+  /** Drop the attribution-footer check, for a repo with no footer convention. */
+  skipAttribution?: boolean;
+  /**
+   * More co-author emails, branch prefixes, and agent names that mark a PR as agent-made,
+   * added to `DEFAULT_AGENT_SIGNALS`. Nothing to set with `skipAttribution`.
+   */
+  agentSignals?: Partial<AgentSignals>;
 }
 
 /**
@@ -46,7 +57,16 @@ export interface PolicyOptions {
  */
 export function selectChecks(options: PolicyOptions = {}): readonly PolicyCheck[] {
   const mode = parseStaleUat(options.staleUat ?? DEFAULT_STALE_UAT);
-  if (options.skipUat) return CHECKS.filter((check) => check !== uatCheck);
-  if (mode === DEFAULT_STALE_UAT) return CHECKS;
-  return CHECKS.map((check) => (check === uatCheck ? uatCheckFor(mode) : check));
+  const extra = options.agentSignals ?? {};
+  return CHECKS.flatMap((check): readonly PolicyCheck[] => {
+    if (check === uatCheck) {
+      if (options.skipUat) return [];
+      return [mode === DEFAULT_STALE_UAT ? check : uatCheckFor(mode)];
+    }
+    if (check === attributionCheck) {
+      if (options.skipAttribution) return [];
+      return [addsSignals(extra) ? attributionCheckFor(withSignals(extra)) : check];
+    }
+    return [check];
+  });
 }

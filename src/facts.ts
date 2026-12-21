@@ -3,6 +3,7 @@ import { isRepoPermission } from './sign-off.js';
 import type {
   ArmRecord,
   AutoMergeFacts,
+  CoAuthor,
   CommitAuthorship,
   FileChange,
   LabelActor,
@@ -77,6 +78,20 @@ function parseAuthor(value: unknown): PullRequestAuthor | undefined {
     throw new Error('facts.author.login / type must be strings');
   }
   return { login, type };
+}
+
+function parseCoAuthors(value: unknown): CoAuthor[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error('facts.coAuthors must be an array');
+  return value.map((item, index) => {
+    const where = `facts.coAuthors[${index}]`;
+    if (typeof item !== 'object' || item === null) throw new Error(`${where} must be an object`);
+    const { name, email } = item as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof email !== 'string') {
+      throw new Error(`${where}.name / email must be strings`);
+    }
+    return { name, email };
+  });
 }
 
 function parseOpenPullRequest(value: unknown, index: number): OpenPullRequest {
@@ -167,7 +182,7 @@ function parseAutoMerge(value: unknown): AutoMergeFacts | undefined {
 /**
  * Parse and validate a JSON facts document into `PullRequestFacts`.
  * `workflowChanges`, `manifestChanges`, and `signOffs` are optional and default
- * to none; `body`, `author`, `base`, `draft`, `headPushedAt`,
+ * to none; `body`, `author`, `headRef`, `coAuthors`, `base`, `draft`, `headPushedAt`,
  * `headCommittedAt`, `signOffsCarryFrom`, and `signOffsCarryUnknown` are optional
  * and stay absent, as does `autoMerge` (auto-merge off). With no `signOffs`, no
  * sign-off label counts. With no `headPushedAt`, no UAT sign-off does either,
@@ -182,6 +197,8 @@ export function parseFacts(raw: string): PullRequestFacts {
     title,
     body,
     author,
+    headRef,
+    coAuthors,
     base,
     draft,
     labels,
@@ -197,6 +214,7 @@ export function parseFacts(raw: string): PullRequestFacts {
   } = parsed as Record<string, unknown>;
   if (typeof title !== 'string') throw new Error('facts.title must be a string');
   if (!isOptionalString(body)) throw new Error('facts.body must be a string');
+  if (!isOptionalString(headRef)) throw new Error('facts.headRef must be a string');
   if (!isOptionalString(headPushedAt)) throw new Error('facts.headPushedAt must be a string');
   if (!isOptionalString(headCommittedAt)) {
     throw new Error('facts.headCommittedAt must be a string');
@@ -224,6 +242,9 @@ export function parseFacts(raw: string): PullRequestFacts {
   const parsedBase = parseBase(base);
   if (body !== undefined) pr.body = body;
   if (parsedAuthor !== undefined) pr.author = parsedAuthor;
+  if (headRef !== undefined) pr.headRef = headRef;
+  const parsedCoAuthors = parseCoAuthors(coAuthors);
+  if (parsedCoAuthors !== undefined) pr.coAuthors = parsedCoAuthors;
   if (parsedBase !== undefined) pr.base = parsedBase;
   if (draft !== undefined) pr.draft = draft;
   if (headPushedAt !== undefined) pr.headPushedAt = headPushedAt;

@@ -7,6 +7,10 @@ One page per registered check, each bound to its module under `src/checks/`.
   its `contained break` waiver, the paths a `docs`,
   `refactor`, or `test` PR may change, and why a shipped reusable
   workflow is product code.
+- [Attribution footer](attribution.md): an agent-made PR's description ends
+  with exactly one attribution footer; what counts as agent-made, how
+  attribution lines are recognized by shape, and how a repo adds its own agent
+  signals or turns the check off.
 - [CI-change classification](ci-change.md): structural detection of a
   loosened or changed check in a PR's workflow diff, which strictly-stricter
   edits pass, how a shipped reusable workflow is judged, and the

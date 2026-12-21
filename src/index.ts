@@ -83,6 +83,24 @@ export {
   type CheckStatusOptions,
 } from './github/check-statuses.js';
 export { ciRetitle } from './checks/title/ci-retitle.js';
+export {
+  ATTRIBUTION_CHECK,
+  attributionCheck,
+  attributionCheckFor,
+  decideAttribution,
+} from './checks/attribution/index.js';
+export {
+  attributionLines,
+  endsWithFooter,
+  isAttributionLine,
+  type AttributionLine,
+} from './checks/attribution/lines.js';
+export {
+  DEFAULT_AGENT_SIGNALS,
+  agentSignals,
+  withSignals,
+  type AgentSignals,
+} from './checks/attribution/signals.js';
 export { clientOf, createGhClient, type ClientTarget, type GitHubClient } from './github/client.js';
 export { createFetchClient, type FetchClientOptions } from './github/fetch-client.js';
 export {
@@ -94,6 +112,7 @@ export {
   applyLabelEdits,
   gatherFacts,
   openPullRequestsAtHead,
+  type GatherOptions,
   type PullRequestTarget,
 } from './github/pull-request.js';
 export type {
@@ -101,6 +120,7 @@ export type {
   AuthoredCommit,
   AutoMergeFacts,
   CheckResult,
+  CoAuthor,
   CommitAuthorship,
   FileChange,
   Finding,

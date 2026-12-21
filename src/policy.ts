@@ -55,6 +55,12 @@ export interface PullRequestAuthor {
   type: string;
 }
 
+/** One `Co-authored-by: <name> <<email>>` trailer on a PR commit. */
+export interface CoAuthor {
+  name: string;
+  email: string;
+}
+
 /** An open PR, reduced to what the base-branch check reads. */
 export interface OpenPullRequest {
   number: number;
@@ -170,6 +176,13 @@ export interface PullRequestFacts {
   body?: string;
   /** Who opened the PR. `gatherFacts` always sets it. */
   author?: PullRequestAuthor;
+  /** The PR's head branch. `gatherFacts` always sets it. */
+  headRef?: string;
+  /**
+   * Every `Co-authored-by` trailer on the PR's commits. `gatherFacts` sets it
+   * unless a bot opened the PR (the `attribution` check skips those).
+   */
+  coAuthors?: readonly CoAuthor[];
   /** The branch the PR merges into. `gatherFacts` always sets it. */
   base?: PullRequestBase;
   /**

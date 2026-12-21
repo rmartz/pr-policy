@@ -2,7 +2,8 @@
 
 This repo is the home of `@rmartz/pr-policy`: a suite of **read-only
 classifiers**. Each one judges a fact about a pull request's **own content**
-(its diff, title, description, and changed paths, plus its auto-merge request)
+(its diff, title, description, changed paths, head branch, and commit
+trailers, plus its auto-merge request)
 against policy. Every check
 reports into **one** `pr-policy` check-run, which the consumer's ruleset
 requires. See
@@ -65,7 +66,8 @@ Invariants that hold whatever a future change looks like:
 - **Waiting on a human is a `hold`, never a `block`.** A human-gated finding
   leaves `pr-policy` pending; red is reserved for problems the author can fix.
 - **Content, not history.** A check's input is the PR's current state: its
-  content, who applied each sign-off label on it and when (against the head's
+  content (its commits' `Co-authored-by` trailers and head branch included:
+  they are what the PR is, not how it got there), who applied each sign-off label on it and when (against the head's
   push and commit times, and whether the commits since only update the branch), and its current auto-merge
   request with the head pr-policy recorded it armed on (and, for a Dependabot
   rebuild, who authored and force-pushed its heads). If a rule needs review

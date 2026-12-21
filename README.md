@@ -1,7 +1,7 @@
 # @rmartz/pr-policy
 
 **Is this pull request's content acceptable under policy?** `pr-policy` answers
-that on every PR, statically, from the PR's diff, title, description, and changed paths, plus its auto-merge request. It
+that on every PR, statically, from the PR's diff, title, description, changed paths, head branch, and commit trailers, plus its auto-merge request. It
 doesn't rely on a reviewer remembering to check.
 
 Each policy rule is a small read-only classifier. All of them report into **one**
@@ -19,6 +19,7 @@ new required-status name.
 | **CI-change classification** ([docs](docs/checks/ci-change.md))       | A `.github/workflows/**` change loosens CI or changes what an existing check enforces, and no human has applied `CI change approved` (shows as pending). New checks and strictly stricter ones pass.                                                                                    |
 | **Base branch** ([docs](docs/checks/base-branch.md))                  | The PR targets a branch other than the default and it isn't a non-epic PR on an open epic's branch. A stacked PR waits for its base PR (shows as pending); a base no open PR heads blocks.                                                                                              |
 | **Title-type rules** ([docs](docs/checks/title.md))                   | The squash title isn't a valid Conventional Commit, puts `!` on a non-functional type, disagrees with the `breaking change` label, types a linter/formatter bump as a non-release, non-`ci` type, or changes paths its type rules out (`docs`, `test`, `refactor`, `ci`).               |
+| **Attribution footer** ([docs](docs/checks/attribution.md))           | An agent-made PR (an agent co-author trailer, an agent branch, or an attribution line in the body) has more than one attribution line, or its description doesn't end with a `---` line and one attribution line. Human and bot PRs are skipped.                                        |
 | **UAT sign-off** ([docs](docs/checks/uat.md))                         | The PR isn't docs, tests, CI, repo tooling, dependency-only, repo metadata, or a `refactor`, and no trusted user has applied `UAT passed` or `no UAT needed` since the last push that makes one stale (shows as pending, labels a ready PR `UAT needed`, and removes a stale sign-off). |
 | **Dependabot claim verification** ([docs](docs/checks/dependabot.md)) | A Dependabot PR touches a non-dependency path, changes a dependency its description doesn't claim, pins a version other than the claimed one, or edits anything Dependabot never edits (a `package.json` script, a workflow step).                                                      |
 | Domain labels (backlog)                                               | Never blocks. Additive path-glob → domain-label map.                                                                                                                                                                                                                                    |
@@ -43,6 +44,8 @@ pr-policy evaluate --pr 12 --repo rmartz/pr-policy --json     # evaluate only, c
 pr-policy evaluate --facts pr.json                            # offline, from a JSON facts file
 pr-policy evaluate --pr 12 --repo rmartz/pr-policy --skip-uat # for a repo with no UAT
 pr-policy evaluate --pr 12 --stale-uat strict                # every push makes a UAT sign-off stale
+pr-policy evaluate --pr 12 --agent-branch-prefix agent/      # also count agent/ branches as agent-made
+pr-policy evaluate --pr 12 --skip-attribution                # no attribution-footer convention
 pr-policy evaluate --sha <sha> --repo rmartz/pr-policy        # re-run every open PR at that head
 ```
 
