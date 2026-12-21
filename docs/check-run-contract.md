@@ -31,7 +31,9 @@ check-run's state:
 The check-run is always `completed`.
 
 A `block` outranks a `hold`, so the author sees what they can act on. The
-summary lists every finding, attributed to its check.
+summary lists every finding, attributed to its check, one per line as
+`- <icon> **<check>**: <message>`. Tools outside this repo match that format
+(`❌ **auto-merge**`), so keep it.
 
 Every evaluation posts a new run, and the latest one is the verdict. A run left
 `in_progress` by a release that still posted holds as pending is completed in
@@ -42,8 +44,8 @@ place, so it isn't orphaned beside the real verdict.
 A verdict that only holds is red, but there is nothing to fix. Its title is
 `Merge hold, not a CI failure: waiting on …`, naming each thing it waits on:
 `UAT sign-off` (or a fresh one, when a stale one is on the PR),
-`CI change approval`, ``removal of the `parked` label``, or `#12 to merge`. The phrase (`MERGE_HOLD_PHRASE`) is a contract shared with
-merge-safety: agents' tools match it, ignoring case, in the check-run title or
+`CI change approval`, ``removal of the `parked` label``, or `#12 to merge`. The
+phrase (`MERGE_HOLD_PHRASE`) is a contract shared with merge-safety: agents' tools match it, ignoring case, in the check-run title or
 the status description, to tell a hold from a CI failure. It comes first so the
 140-character cut on a status description can't drop it.
 
@@ -55,7 +57,9 @@ the status description, to tell a hold from a CI failure. It comes first so the
   to no file.
 - With a `block` present, the title is the block's and **never carries the
   phrase**. The summary lists what to fix apart from what only holds, with the same
-  note to agents.
+  note to agents. A `pr-policy / <check>` status speaks for that check alone, so a
+  held check's own status still carries the phrase; read the `pr-policy` status
+  for the verdict.
 - A library caller tells the two apart by `outcome`: `pending` is held,
   `failure` is blocked. The CLI exits 0 on a hold.
 
@@ -80,8 +84,8 @@ both a CI sign-off and UAT holds twice, and the title names both.
 Every verdict also sets a commit status with the context `pr-policy`: `success`,
 or `failure` for a block or a hold. The check-run's title becomes its
 description, cut to GitHub's 140-character limit, and it links the Actions run
-when there is one. The status exists because the check-run alone can leave a PR `BLOCKED` while every check
-shows green (rmartz/merge-safety#73):
+when there is one. The status exists because the check-run alone can leave a PR
+`BLOCKED` while every check shows green (rmartz/merge-safety#73):
 
 - A check-run created with `GITHUB_TOKEN` gets no check suite of its own. GitHub
   files it into the head SHA's **oldest `github-actions` suite**.

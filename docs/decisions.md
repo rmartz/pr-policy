@@ -485,7 +485,8 @@ Dependabot and other path- or title-exempt PRs are unaffected.
 It ships as a `feat`, not a breaking change, following the precedent of binding
 `UAT passed` (rmartz/pr-policy#87). It needs no change in any consumer's code or
 config. It only holds more often, and a hold is cleared by re-applying the label.
-A major would send every consumer a Dependabot major for a tightening they don't have to act on.
+A major would send every consumer a Dependabot major for a tightening they don't
+have to act on.
 
 The push time must be one the author can't forge, so it comes from GitHub's own
 records (the force-push event and the head's earliest check suite), never a

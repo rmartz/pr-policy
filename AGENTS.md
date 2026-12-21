@@ -42,8 +42,9 @@ See [docs/okf-format.md](docs/okf-format.md).
 `PR_POLICY_CHECK_NAME`, the CI gate labels, the UAT sign-off labels, the
 `UAT needed` label, the merge-hold phrase, the breaking-waiver label, the
 blocking labels, the epic label, and the auto-merge arm marker tag
-(`src/contract.ts`) are read outside this repo. Treat them as frozen; `test/contract.test.ts` pins them, and
-`local/no-contract-literal` keeps the source on the constants. See
+(`src/contract.ts`) are read outside this repo. Treat them as frozen;
+`test/contract.test.ts` pins them, and `local/no-contract-literal` keeps the
+source on the constants. See
 [docs/check-run-contract.md](docs/check-run-contract.md).
 
 Invariants that hold whatever a future change looks like:
@@ -67,7 +68,8 @@ Invariants that hold whatever a future change looks like:
   stop the merge, so a hold-only verdict must say it is a hold: its title and
   its commit statuses start with `MERGE_HOLD_PHRASE`, and its summary says
   nothing needs fixing and who may clear it. A verdict with a `block` never
-  carries the phrase.
+  carries the phrase in its title, summary, or `pr-policy` status. A per-check
+  status speaks for its own check only.
 - **Content, not history.** A check's input is the PR's current state: its
   content (its commits' `Co-authored-by` trailers and head branch included:
   they are what the PR is, not how it got there), who applied each sign-off label on it and when (against the head's

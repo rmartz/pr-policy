@@ -60,7 +60,7 @@ export function decideBaseBranch(pr: PullRequestFacts): BuiltInCheckResult {
         effect: 'hold',
         release: {
           waitingOn: `#${waitFor.number} to merge`,
-          clearedBy: `Base PR: #${waitFor.number} merges and its branch is deleted, so GitHub retargets this PR. Nothing done on this PR clears it sooner.`,
+          clearedBy: `Base PR: #${waitFor.number} merges and its branch is deleted, so GitHub retargets this PR. There is nothing to do about it until then.`,
         },
       },
     ],

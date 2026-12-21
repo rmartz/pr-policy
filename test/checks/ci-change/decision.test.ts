@@ -101,6 +101,7 @@ describe('decideCiChange — who applied the sign-off', () => {
       signOffs: [{ label: CI_CHANGE_APPROVED_LABEL, appliedBy: approver }],
     });
     expect(findings.map((finding) => finding.effect)).toContain('hold');
+    expect(findings[0]?.release?.clearedBy).toContain('Remove `CI change approved` first');
     expect(findings.some((finding) => finding.message.includes(reason))).toBe(true);
   });
 

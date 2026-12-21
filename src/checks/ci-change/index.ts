@@ -18,7 +18,7 @@
 import { CI_APPROVAL_NEEDED_LABEL, CI_CHANGE_APPROVED_LABEL } from '../../contract.js';
 import type { PullRequestFacts } from '../../policy.js';
 import type { BuiltInCheck, BuiltInCheckResult, BuiltInFinding, OwnedLabel } from '../built-in.js';
-import { signOffState, type SignOffState } from '../../sign-off.js';
+import { removeFirst, signOffState, type SignOffState } from '../../sign-off.js';
 import { classifyWorkflowChanges, type Classification } from './classify.js';
 import type { Indicator } from './indicators.js';
 
@@ -103,7 +103,7 @@ export function decideCiChange(classification: Classification, pr: CiFacts): Bui
         effect: 'hold',
         release: {
           waitingOn: 'CI change approval',
-          clearedBy: `CI change approval: a person with write access reviews the CI change and applies \`${CI_CHANGE_APPROVED_LABEL}\`.`,
+          clearedBy: `CI change approval: a person with write access reviews the CI change and applies \`${CI_CHANGE_APPROVED_LABEL}\`.${removeFirst(approval.status === 'untrusted' ? [approval.label] : [])}`,
         },
       };
   return {

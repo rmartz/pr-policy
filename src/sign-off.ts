@@ -30,6 +30,17 @@ function vet(actor: LabelActor | undefined): LabelActor | string {
 }
 
 /**
+ * The extra step when sign-off labels that don't count are still on the PR:
+ * applying a label already there records no `labeled` event. Starts with a
+ * space, to follow a sentence; empty when there are none.
+ */
+export function removeFirst(labels: readonly string[]): string {
+  if (labels.length === 0) return '';
+  const names = labels.map((label) => `\`${label}\``).join(' and ');
+  return ` Remove ${names} first: applying a label already on the PR records nothing.`;
+}
+
+/**
  * The state of a sign-off expressed by any of `names`. The first trusted one
  * wins; otherwise the first present-but-untrusted one explains why it doesn't
  * count.
