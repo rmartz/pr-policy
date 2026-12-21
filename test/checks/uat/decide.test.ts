@@ -97,7 +97,7 @@ describe('decideUat — sign-off labels', () => {
     const { findings } = decideUat(labelledBy('UAT passed', actor));
     expect(findings.map((finding) => finding.effect)).toEqual(['hold', 'info']);
     expect(findings[1]?.message).toContain(reason);
-    expect(findings[0]?.release?.clearedBy).toMatch(/Remove `.+` first/);
+    expect(findings[0]?.release?.clearedBy).toContain('To apply `UAT passed` again');
   });
 
   it('passes when any one of several sign-offs is trusted', () => {
@@ -168,7 +168,9 @@ describe.each(['UAT passed', 'no UAT needed'])('decideUat — `%s` is bound to t
       `Waiting for UAT. Remove \`${label}\` and apply it again once the current head is tested.`,
     );
     expect(result.findings[0]?.release?.waitingOn).toContain('may predate this head');
-    expect(result.findings[0]?.release?.clearedBy).toContain(`Remove \`${label}\` first`);
+    expect(result.findings[0]?.release?.clearedBy).toContain(
+      `To apply \`${label}\` again, remove it first`,
+    );
     expect(result.findings[1]?.message).toContain('remove the label and apply it again');
     expect(result.staleSignOffs).toBeUndefined();
   });
@@ -302,6 +304,16 @@ describe('decideUat — stale and current sign-offs together', () => {
       { label: 'UAT passed', appliedAt: BEFORE_PUSH },
       { label: 'no UAT needed', appliedAt: BEFORE_PUSH },
     ]);
+  });
+
+  it('names every untrusted sign-off that must come off before it is applied again', () => {
+    const bot: LabelActor = { login: 'app[bot]', type: 'Bot', permission: 'write' };
+    const labels = ['UAT passed', 'no UAT needed'];
+    const signOffs = labels.map((label) => ({ label, appliedBy: bot, appliedAt: AFTER_PUSH }));
+    const { findings } = decideUat(pr({ labels, signOffs, headPushedAt: PUSHED_AT }));
+    expect(findings[0]?.release?.clearedBy).toContain(
+      'To apply `UAT passed` or `no UAT needed` again, remove it first',
+    );
   });
 
   it('removes nothing when no sign-off is on the PR', () => {

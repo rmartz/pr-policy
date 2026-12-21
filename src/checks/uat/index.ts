@@ -203,11 +203,13 @@ function signOffFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
   }
 
   const kept = stale.filter(({ removeAt }) => removeAt === undefined).map(({ label }) => label);
+  // `untrusted` means no current label has a trusted actor, so each one present counts.
+  const untrusted = current.filter((label) => pr.labels.includes(label));
   const waiting: BuiltInFinding = {
     check: UAT_CHECK,
     message: waitingMessage(staleSignOffs, kept),
     effect: 'hold',
-    release: releaseOf(staleSignOffs, kept, state.status === 'untrusted' ? [state.label] : []),
+    release: releaseOf(staleSignOffs, kept, untrusted),
   };
   const why = stale.map(({ label, reason }) => info(`\`${label}\` doesn't count: ${reason}.`));
   if (state.status === 'untrusted') {

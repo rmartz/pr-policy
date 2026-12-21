@@ -45,9 +45,10 @@ A verdict that only holds is red, but there is nothing to fix. Its title is
 `Merge hold, not a CI failure: waiting on …`, naming each thing it waits on:
 `UAT sign-off` (or a fresh one, when a stale one is on the PR),
 `CI change approval`, ``removal of the `parked` label``, or `#12 to merge`. The
-phrase (`MERGE_HOLD_PHRASE`) is a contract shared with merge-safety: agents' tools match it, ignoring case, in the check-run title or
-the status description, to tell a hold from a CI failure. It comes first so the
-140-character cut on a status description can't drop it.
+phrase (`MERGE_HOLD_PHRASE`) is a contract shared with merge-safety: agents'
+tools match it, ignoring case, in the check-run title or the status description,
+to tell a hold from a CI failure. It comes first so the 140-character cut on a
+status description can't drop it.
 
 - The summary opens by saying `pr-policy` reports nothing broken, what clears the
   hold, and who may do that. It tells agents that this is no permission to apply a

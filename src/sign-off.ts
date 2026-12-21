@@ -36,8 +36,8 @@ function vet(actor: LabelActor | undefined): LabelActor | string {
  */
 export function removeFirst(labels: readonly string[]): string {
   if (labels.length === 0) return '';
-  const names = labels.map((label) => `\`${label}\``).join(' and ');
-  return ` Remove ${names} first: applying a label already on the PR records nothing.`;
+  const names = labels.map((label) => `\`${label}\``).join(' or ');
+  return ` To apply ${names} again, remove it first: applying a label already on the PR records nothing.`;
 }
 
 /**
