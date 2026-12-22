@@ -240,13 +240,21 @@ export interface PullRequestFacts {
  *
  * - `block` — red (`failure`). The author can fix it (a title edit, a code
  *   change), so it reads correctly as "this PR has a problem".
- * - `hold` — pending (`in_progress`). Nothing is broken; the PR is waiting on a
- *   human act, such as applying a sign-off label. Posting it red would read as a
- *   broken build and invite a fix pass that cannot clear it.
+ * - `hold` — also red (`action_required`), but it says it is a merge hold.
+ *   Nothing is broken; the PR is waiting on a human act, such as applying a
+ *   sign-off label, or on another PR. `release` says what clears it.
  * - `info` — listed in the summary, never gates.
  */
 export const FINDING_EFFECTS = ['block', 'hold', 'info'] as const;
 export type FindingEffect = (typeof FINDING_EFFECTS)[number];
+
+/** What a `hold` waits on, and who may clear it. */
+export interface HoldRelease {
+  /** Completes "waiting on …" in the check-run title: `UAT sign-off`. Keep it short. */
+  waitingOn: string;
+  /** What clears the hold and who may do that, as a full sentence. */
+  clearedBy: string;
+}
 
 /** One policy observation, attributed to the check that produced it. */
 export interface Finding {
@@ -258,6 +266,8 @@ export interface Finding {
    * e.g. "CI change signed off". The first headline wins.
    */
   headline?: boolean;
+  /** For a `hold`: what it waits on. Without it, the report names the check. */
+  release?: HoldRelease;
 }
 
 /**

@@ -26,10 +26,10 @@ folded into **one** [`pr-policy` check-run](check-run-contract.md).
    (`src/github/auto-merge.ts`).
 2. **Run every registered check** (`CHECKS` in `src/checks/index.ts`). Each one
    returns zero or more findings, each a **block** (fixable problem), a
-   **hold** (waiting on a human), or **info**.
+   **hold** (waiting on a human or another PR), or **info**.
 3. **Build one report** (`buildReport` in `src/report.ts`). Any block makes the
-   check-run `failure`; otherwise any hold makes it pending; otherwise it is
-   `success`. See [check-run-contract.md](check-run-contract.md).
+   check-run `failure`; otherwise any hold makes it `action_required`, titled as
+   a merge hold; otherwise it is `success`. See [check-run-contract.md](check-run-contract.md).
 4. **Post the check-run**, mirror it to the `pr-policy` commit status the merge
    gate relies on, and write any labels a check owns outright and the
    auto-merge arm marker comment, and remove a

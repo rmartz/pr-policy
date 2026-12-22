@@ -26,7 +26,8 @@ const USAGE = `Usage:
 --sha    Evaluate every open PR whose head is <sha>, as --pr does. For a
          caller trigger that carries a SHA, not a PR.
 --facts  Evaluate an offline JSON facts document ("-" reads stdin) and print
-         the evaluation. Exits 1 only on "failure" ("pending" exits 0).
+         the evaluation. Exits 1 only on "failure". A PR that is only held
+         ("pending") exits 0: it has nothing to fix.
 --skip-uat
          Don't run the UAT gate, for a repo with no user-acceptance testing.
 --stale-uat
@@ -127,7 +128,8 @@ async function evaluateOne(
   }
   await applyLabelEdits(target, evaluation);
   await postVerdict(target, headSha, evaluation);
-  console.log(`${target.repo}#${target.pr}: ${evaluation.outcome} — ${evaluation.title}`);
+  const verdict = evaluation.outcome === 'pending' ? 'held' : evaluation.outcome;
+  console.log(`${target.repo}#${target.pr}: ${verdict} — ${evaluation.title}`);
 }
 
 try {

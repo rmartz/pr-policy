@@ -1,13 +1,15 @@
 /**
  * One informational commit status per policy check (`pr-policy / title`), so a
- * PR's status list shows which check failed, which waits on a human and which
- * passed, without opening the check-run. Moved here from rmartz/pr-policy-action
- * so every wrapper (the Action, a hosted App) posts the same statuses.
+ * PR's status list shows which check failed, which only holds the merge and
+ * which passed, without opening the check-run. Moved here from
+ * rmartz/pr-policy-action so every wrapper (the Action, a hosted App) posts the
+ * same statuses.
  *
  * These are informational: the `pr-policy` verdict status is the gate, and it is
  * posted by `postVerdict` whatever happens here.
  */
 import { PR_POLICY_CHECK_NAME } from '../contract.js';
+import { holdTitle, holdsIn } from '../hold.js';
 import type { PolicyCheck, Finding } from '../policy.js';
 import type { ClientTarget } from './client.js';
 import { clientOf } from './client.js';
@@ -15,18 +17,20 @@ import { clientOf } from './client.js';
 /** One check's status. */
 export interface CheckStatus {
   check: string;
+  /** `checkStatuses` never returns `pending`; a caller posting its own status may. */
   state: 'success' | 'failure' | 'pending';
   description: string;
+  /** Set when the `failure` is only a hold: nothing to fix. */
+  held?: true;
 }
 
 // The Statuses API rejects a description over 140 characters.
 const MAX_DESCRIPTION = 140;
 
-const STATES = { block: 'failure', hold: 'pending' } as const;
-
 /**
- * Each check's status: red on any `block`, pending on any `hold`, else green.
- * The description leads with the finding that decided the state. A check that
+ * Each check's status: red on any `block` or `hold`, else green. The description
+ * leads with the finding that decided the state; for a hold, it starts with the
+ * hold phrase and names what the check waits on. A check that
  * didn't run (left out by `selectChecks`) gets no status.
  */
 export function checkStatuses(
@@ -35,21 +39,18 @@ export function checkStatuses(
 ): CheckStatus[] {
   return checks.map(({ name }) => {
     const own = findings.filter((finding) => finding.check === name);
-    const deciding =
-      own.find((finding) => finding.effect === 'block') ??
-      own.find((finding) => finding.effect === 'hold');
-    const state =
-      deciding?.effect === 'block' || deciding?.effect === 'hold'
-        ? STATES[deciding.effect]
-        : 'success';
-    const lead = deciding ?? own.find((finding) => finding.headline);
+    const block = own.find((finding) => finding.effect === 'block');
+    const holds = holdsIn(own);
+    const held = block === undefined && holds.length > 0;
+    const lead = block ?? own.find((finding) => finding.headline);
     const gating = own.filter((finding) => finding.effect !== 'info').length;
-    let description = lead?.message ?? 'Passed';
-    if (gating > 1) description += ` (+${gating - 1} more)`;
+    let description = held ? holdTitle(holds) : (lead?.message ?? 'Passed');
+    if (block !== undefined && gating > 1) description += ` (+${gating - 1} more)`;
     if (description.length > MAX_DESCRIPTION) {
       description = `${description.slice(0, MAX_DESCRIPTION - 1)}…`;
     }
-    return { check: name, state, description };
+    if (held) return { check: name, state: 'failure', description, held };
+    return { check: name, state: block === undefined ? 'success' : 'failure', description };
   });
 }
 

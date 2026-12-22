@@ -51,9 +51,10 @@ else owns, it is a reconciler and doesn't belong here.
 
 - **Report into the one check-run.** Never post a separate check-run.
 - **Pick the right effect.** `block` only for something the author can fix;
-  `hold` for anything that waits on a human act, so the PR shows as pending
-  rather than broken; `info` for context. Say in the message exactly what clears
-  it: a title edit, a human label, a code change.
+  `hold` for anything that waits on a human act or another PR, so the check-run
+  says nothing needs fixing; `info` for context. A hold's `release` names what it
+  waits on (for the title) and who may clear it; the type requires it. Say in the
+  message exactly what clears it: a title edit, a human label, a code change.
 - **Deterministic.** The same facts always yield the same findings. (The
   [auto-merge guard](checks/auto-merge.md) is why this says facts, not
   content: its facts include when auto-merge was enabled.) No LLM

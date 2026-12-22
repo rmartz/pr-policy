@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: The check-run and label contract
-description: The external names pr-policy is bound to — the pr-policy check-run and its mirrored commit status, the CI gate labels, the UAT sign-off labels and the UAT needed label, the breaking-waiver label, the blocking labels, and the epic label — what its failure, pending, and success states mean, which checks report into it, and why there is exactly one check-run.
+description: The external names pr-policy is bound to — the pr-policy check-run and its mirrored commit status, the CI gate labels, the UAT sign-off labels and the UAT needed label, the breaking-waiver label, the blocking labels, the epic label, and the merge-hold phrase — what its failure, merge-hold, and success states mean, which checks report into it, and why there is exactly one check-run.
 tags: [pr-policy, contract, labels, check-run, commit-status]
 ---
 
@@ -22,25 +22,52 @@ by literal name. That's why the name is frozen from `v0.1.0`.
 Each finding has an **effect** (`src/policy.ts`), and the strongest one sets the
 check-run's state:
 
-| Effect  | Meaning                                 | Check-run state                         | Commit status |
-| ------- | --------------------------------------- | --------------------------------------- | ------------- |
-| `block` | A problem the author can fix (a title). | `completed` / `failure` (red)           | `failure`     |
-| `hold`  | Waiting on a human act (a sign-off).    | `in_progress`, no conclusion (pending)  | `pending`     |
-| `info`  | Context only.                           | doesn't gate; `success` if nothing else | `success`     |
+| Effect  | Meaning                                           | Check-run conclusion                    | Commit status                |
+| ------- | ------------------------------------------------- | --------------------------------------- | ---------------------------- |
+| `block` | A problem the author can fix (a title).           | `failure`                               | `failure`                    |
+| `hold`  | Waiting on a human act (a sign-off) or a base PR. | `action_required`                       | `failure`, led by the phrase |
+| `info`  | Context only.                                     | doesn't gate; `success` if nothing else | `success`                    |
+
+The check-run is always `completed`.
 
 A `block` outranks a `hold`, so the author sees what they can act on. The
-summary lists every finding, attributed to its check.
+summary lists every finding, attributed to its check, one per line as
+`- <icon> **<check>**: <message>`. Tools outside this repo match that format
+(`❌ **auto-merge**`), so keep it.
 
-**Why a hold is pending, not red.** Nothing is broken while a PR waits for a
-sign-off. A red check reads as a failing build to people and to every routing
-rule that scans for failures, and would send the PR round a fix pass that
-cannot clear it. A required check that is `in_progress` still holds the merge.
+Every evaluation posts a new run, and the latest one is the verdict. A run left
+`in_progress` by a release that still posted holds as pending is completed in
+place, so it isn't orphaned beside the real verdict.
 
-A pending run is never completed by the job that posted it. The next evaluation
-of the same head **updates** that run instead of creating another, so no
-orphaned pending run sits beside the real verdict. GitHub marks a run that stays
-incomplete for 14 days as `stale`; that still holds the merge, and the next
-event on the PR posts a fresh run.
+### `merge hold, not a CI failure`: the hold phrase
+
+A verdict that only holds is red, but there is nothing to fix. Its title is
+`Merge hold, not a CI failure: waiting on …`, naming each thing it waits on:
+`UAT sign-off` (or a fresh one, when a stale one is on the PR),
+`CI change approval`, ``removal of the `parked` label``, or `#12 to merge`. The
+phrase (`MERGE_HOLD_PHRASE`) is a contract shared with merge-safety: agents'
+tools match it, ignoring case, in the check-run title or the status description,
+to tell a hold from a CI failure. It comes first so the 140-character cut on a
+status description can't drop it.
+
+- The summary opens by saying `pr-policy` reports nothing broken, what clears the
+  hold, and who may do that. It tells agents that this is no permission to apply a
+  sign-off or remove a blocking label unless the person who decides said so or the
+  documented process gives them that step. One `notice` annotation says the same,
+  on the path `.github`, because an annotation needs a path and this one belongs
+  to no file.
+- With a `block` present, the title is the block's and **never carries the
+  phrase**. The summary lists what to fix apart from what only holds, with the same
+  note to agents. A `pr-policy / <check>` status speaks for that check alone, so a
+  held check's own status still carries the phrase; read the `pr-policy` status
+  for the verdict.
+- A library caller tells the two apart by `outcome`: `pending` is held,
+  `failure` is blocked. The CLI exits 0 on a hold.
+
+Why it is red at all is in
+[decisions.md](decisions.md#a-hold-is-a-completed-red-that-says-it-is-a-hold).
+
+### The checks that report into it
 
 Findings come from these checks, in this order:
 [`merge-block`](checks/merge-block.md),
@@ -51,16 +78,15 @@ Findings come from these checks, in this order:
 [`ci-change`](checks/ci-change.md), [`uat`](checks/uat.md) (unless the
 repo [turns UAT off](checks/uat.md#repos-without-uat)), and
 [`dependabot`](checks/dependabot.md). A PR waiting on
-both a CI sign-off and UAT holds twice, and the title reads "Waiting on 2 human
-sign-offs".
+both a CI sign-off and UAT holds twice, and the title names both.
 
 ### The commit status is what the gate relies on
 
-Every verdict also sets a commit status with the context `pr-policy` and the
-same state. The check-run's title becomes its description, cut to GitHub's
-140-character limit, and it links the Actions run when there is one. The status
-exists because the check-run alone can leave a PR `BLOCKED` while every check
-shows green (rmartz/merge-safety#73):
+Every verdict also sets a commit status with the context `pr-policy`: `success`,
+or `failure` for a block or a hold. The check-run's title becomes its
+description, cut to GitHub's 140-character limit, and it links the Actions run
+when there is one. The status exists because the check-run alone can leave a PR
+`BLOCKED` while every check shows green (rmartz/merge-safety#73):
 
 - A check-run created with `GITHUB_TOKEN` gets no check suite of its own. GitHub
   files it into the head SHA's **oldest `github-actions` suite**.
@@ -95,8 +121,7 @@ It is applied when a workflow change loosens CI or changes what an existing
 check enforces in a way not shown to be strictly stricter (a loosening or
 ambiguous indicator). A change that only strengthens CI never gets it. It stays
 on after sign-off as the audit record. While it is present
-without the sign-off, the CI-change check reports a `hold`, leaving `pr-policy`
-pending.
+without the sign-off, the CI-change check reports a `hold`.
 
 ## `CI change approved`: the human sign-off
 
@@ -132,7 +157,7 @@ alias `tested` is [no longer read](checks/uat.md#tested-no-longer-counts).
 Owned outright by the [UAT check](checks/uat.md#uat-needed-marks-prs-waiting-for-a-sign-off).
 It is on a ready-for-review PR exactly while the `uat` check holds it for a
 sign-off, and off otherwise, drafts included. It only reflects the gate: the
-`hold` finding is what keeps `pr-policy` pending, so removing the label by hand
+`hold` finding is what stops the merge, so removing the label by hand
 clears nothing, and the next run puts it back.
 
 ## `contained break`: the dependency-major waiver
@@ -146,8 +171,7 @@ dependency-major rule, so the PR releases without `!`. It waives nothing else.
 ## `do not merge`, `dnm`, `blocked`, `escalation needed`, and `parked`: the blocking labels
 
 Read-only here. **This package never applies or removes them.** While any one is
-on the PR, the [merge-block check](checks/merge-block.md) holds `pr-policy`
-pending.
+on the PR, the [merge-block check](checks/merge-block.md) holds `pr-policy`.
 
 ## `pr-policy:auto-merge-armed`: the arm marker tag
 

@@ -91,7 +91,9 @@ those pieces too, so the Action and a hosted App behave the same:
 
 - **Per-check statuses.** `checkStatuses(checks, evaluation.findings)` gives one
   informational `pr-policy / <check>` status per check that ran, and
-  `postCheckStatuses` posts them. The `pr-policy` verdict status stays the gate.
+  `postCheckStatuses` posts them. A check that only holds is a `failure` with
+  `held: true`, and its description starts with the hold phrase.
+  The `pr-policy` verdict status stays the gate.
 - **The Dependabot `ci` retitle.** `ciRetitle(facts)` returns the `ci` title a
   Dependabot linter or formatter bump needs, or `undefined`. The library never
   renames a PR, so applying it (opt-in) is the wrapper's job.

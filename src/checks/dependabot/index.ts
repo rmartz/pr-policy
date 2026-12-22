@@ -9,8 +9,8 @@
  *
  * Applies only to PRs opened by `dependabot[bot]`. See docs/checks/dependabot.md.
  */
-import type { FileChange, Finding, PullRequestFacts } from '../../policy.js';
-import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
+import type { FileChange, PullRequestFacts } from '../../policy.js';
+import type { BuiltInCheck, BuiltInCheckResult, BuiltInFinding } from '../built-in.js';
 import { diffWorkflow } from './actions.js';
 import { parseClaims, titlePackage, type Claim } from './claims.js';
 import { diffManifest, manifestKey, specMentions } from './manifests.js';
@@ -21,11 +21,11 @@ export const DEPENDABOT_LOGIN = 'dependabot[bot]';
 
 const RECREATE = 'Drop the change, or comment `@dependabot recreate` to rebuild the PR.';
 
-function block(message: string): Finding {
+function block(message: string): BuiltInFinding {
   return { check: DEPENDABOT_CHECK, message: `${message} ${RECREATE}`, effect: 'block' };
 }
 
-function info(message: string): Finding {
+function info(message: string): BuiltInFinding {
   return { check: DEPENDABOT_CHECK, message, effect: 'info' };
 }
 

@@ -9,8 +9,8 @@ tags: [pr-policy, uat, sign-off, merge-gate]
 # UAT sign-off
 
 The `uat` check (`src/checks/uat/`) makes user-acceptance testing a hard merge
-gate. It **holds by default**: `pr-policy` stays pending until one of these is
-true.
+gate. It **holds by default**: `pr-policy` reports a merge hold until one of
+these is true.
 
 1. **The PR doesn't need UAT.** Every path is in an exempt category (below), or
    the title is a [`refactor`](#refactors).
@@ -131,10 +131,10 @@ person".
 | -------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- |
 | Trivial                                | `info`: the categories it touches                                                                 | passes this gate |
 | Trusted sign-off label                 | `info` headline: label and who                                                                    | passes this gate |
-| Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | pending          |
+| Sign-off label from an untrusted actor | `hold`, plus `info` saying why                                                                    | merge hold       |
 | Sign-off carried over branch updates   | `info` headline: label, who, and that it carried over                                             | passes this gate |
-| Sign-off before the head, not carried  | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | pending          |
-| No sign-off label                      | `hold`                                                                                            | pending          |
+| Sign-off before the head, not carried  | `hold`, `info` saying why; removed when the times show it ([below](#a-stale-sign-off-is-removed)) | merge hold       |
+| No sign-off label                      | `hold`                                                                                            | merge hold       |
 
 The caller runs on `labeled` / `unlabeled`, so applying a label re-evaluates
 the PR straight away. See the Action's consumer guide in
@@ -285,8 +285,10 @@ resolution changed no product line.
 When a `UAT passed` or `no UAT needed` was applied before the current head was
 pushed, and it doesn't
 [carry over](#a-sign-off-carries-over-a-branch-update), the check removes it, so the person only applies it again once the
-current head is tested. The `uat` status says so: "The stale `UAT passed` is
-being removed; apply it again once the current head is tested." A stale
+current head is tested. The title and the `uat` status say the PR waits on a
+fresh sign-off because `UAT passed` predates this head, and the finding says:
+"The stale `UAT passed` is being removed; apply it again once the current head
+is tested." A stale
 sign-off beside a current one comes off too; the current one still passes the
 gate.
 
@@ -312,7 +314,7 @@ never a false pass:
   while the `labeled` event the check judged is still its latest. A failed
   re-read removes nothing.
 
-The status says the label "is being removed", which a skipped removal leaves
+The finding says the label "is being removed", which a skipped removal leaves
 untrue. The `info` finding covers that case (if the label is still on the PR,
 remove it first), and a failed re-read logs a warning in the run. A skipped
 removal is retried on the PR's next run (a push, or a label change by a

@@ -66,6 +66,7 @@ describe('decideCiChange — findings', () => {
   it('holds (never blocks) an unsigned loosening and lists every indicator', () => {
     const { findings } = decide(LOOSENING, []);
     expect(effects([], LOOSENING)).toContain('hold');
+    expect(decide(LOOSENING, []).findings[0]?.release?.waitingOn).toBe('CI change approval');
     expect(effects([], LOOSENING)).not.toContain('block');
     expect(findings.some((finding) => finding.message.includes('jobs.test'))).toBe(true);
   });
@@ -100,6 +101,9 @@ describe('decideCiChange — who applied the sign-off', () => {
       signOffs: [{ label: CI_CHANGE_APPROVED_LABEL, appliedBy: approver }],
     });
     expect(findings.map((finding) => finding.effect)).toContain('hold');
+    expect(findings[0]?.release?.clearedBy).toContain(
+      'To apply `CI change approved` again, remove it first',
+    );
     expect(findings.some((finding) => finding.message.includes(reason))).toBe(true);
   });
 

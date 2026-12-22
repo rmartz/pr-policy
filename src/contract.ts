@@ -15,6 +15,14 @@
  */
 export const PR_POLICY_CHECK_NAME = 'pr-policy';
 
+/**
+ * The words that mark a red `pr-policy` as a hold rather than a problem, in the
+ * check-run title and the start of each held commit status. Agents' tools match
+ * it, ignoring case, to tell a hold from a CI failure. merge-safety uses the
+ * same phrase.
+ */
+export const MERGE_HOLD_PHRASE = 'merge hold, not a CI failure';
+
 /** The merge-gate label the CI-change check applies to an unsigned loosening. */
 export const CI_APPROVAL_NEEDED_LABEL = 'CI approval needed';
 

@@ -15,10 +15,15 @@
  * gate holds a ready PR, off otherwise. See docs/checks/uat.md.
  */
 import { NO_UAT_NEEDED_LABEL, UAT_NEEDED_LABEL, UAT_PASSED_LABEL } from '../../contract.js';
-import type { Finding, PullRequestFacts } from '../../policy.js';
+import type { HoldRelease, PullRequestFacts } from '../../policy.js';
 import { HEAD_BOUND_SIGN_OFFS, isHeadBound } from '../built-in.js';
-import type { BuiltInCheck, BuiltInCheckResult, StaleHeadBoundSignOff } from '../built-in.js';
-import { signOffState } from '../../sign-off.js';
+import type {
+  BuiltInCheck,
+  BuiltInCheckResult,
+  BuiltInFinding,
+  StaleHeadBoundSignOff,
+} from '../built-in.js';
+import { removeFirst, signOffState } from '../../sign-off.js';
 import { parseTitle } from '../title/conventional.js';
 import { DEFAULT_STALE_UAT } from './stale-mode.js';
 import type { StaleUatMode } from './stale-mode.js';
@@ -32,12 +37,27 @@ export const UAT_CHECK = 'uat';
  */
 const PASSING_LABELS = HEAD_BOUND_SIGN_OFFS;
 
-function info(message: string): Finding {
+function info(message: string): BuiltInFinding {
   return { check: UAT_CHECK, message, effect: 'info' };
 }
 
-function hold(message: string): Finding {
-  return { check: UAT_CHECK, message, effect: 'hold' };
+/**
+ * What the gate waits on and who may release it. A stale sign-off is named, so
+ * the title says why a PR that was signed off is held again.
+ */
+function releaseOf(
+  removed: readonly StaleHeadBoundSignOff[],
+  kept: readonly string[],
+  untrusted: readonly string[],
+): HoldRelease {
+  const stale = kept.length > 0 ? kept : removed.map(({ label }) => label);
+  const names = stale.map((label) => `\`${label}\``).join(' and ');
+  const verb = kept.length > 0 ? 'may predate' : stale.length > 1 ? 'predate' : 'predates';
+  return {
+    waitingOn:
+      stale.length > 0 ? `a fresh UAT sign-off (${names} ${verb} this head)` : 'UAT sign-off',
+    clearedBy: `UAT sign-off: a person tests the current head and OKs it, recorded as \`${UAT_PASSED_LABEL}\`. \`${NO_UAT_NEEDED_LABEL}\` is only for a minor change that the documented process lets a session test itself, with the evidence on the PR. Either counts only from an account with write access.${removeFirst([...kept, ...untrusted])}`,
+  };
 }
 
 /** When `label` was last applied (epoch ms), or NaN when that is unknown. */
@@ -108,7 +128,7 @@ function staleness(
  */
 function withNeededLabel(
   pr: PullRequestFacts,
-  findings: Finding[],
+  findings: BuiltInFinding[],
   staleSignOffs: StaleHeadBoundSignOff[],
 ): BuiltInCheckResult {
   const waiting = findings.some((finding) => finding.effect === 'hold') && pr.draft !== true;
@@ -131,7 +151,7 @@ export function decideUat(
 }
 
 interface Gate {
-  findings: Finding[];
+  findings: BuiltInFinding[];
   /** Stale sign-offs to remove; only a PR that needs UAT has any. */
   staleSignOffs: StaleHeadBoundSignOff[];
 }
@@ -183,7 +203,14 @@ function signOffFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
   }
 
   const kept = stale.filter(({ removeAt }) => removeAt === undefined).map(({ label }) => label);
-  const waiting = hold(waitingMessage(staleSignOffs, kept));
+  // `untrusted` means no current label has a trusted actor, so each one present counts.
+  const untrusted = current.filter((label) => pr.labels.includes(label));
+  const waiting: BuiltInFinding = {
+    check: UAT_CHECK,
+    message: waitingMessage(staleSignOffs, kept),
+    effect: 'hold',
+    release: releaseOf(staleSignOffs, kept, untrusted),
+  };
   const why = stale.map(({ label, reason }) => info(`\`${label}\` doesn't count: ${reason}.`));
   if (state.status === 'untrusted') {
     why.push(info(`\`${state.label}\` doesn't count: ${state.reason}.`));
@@ -192,10 +219,10 @@ function signOffFindings(pr: PullRequestFacts, mode: StaleUatMode): Gate {
 }
 
 /**
- * The hold message, which leads the `uat` status (at most 140 characters, the
- * Statuses API limit). When a stale sign-off is being removed it says so, so
- * the person knows applying it again is all that's left. It is worded so it
- * stays true if the removal is skipped; the `info` finding says what to do then.
+ * The hold message in the check-run's findings. When a stale sign-off is being
+ * removed it says so, so the person knows applying it again is all that's left.
+ * It is worded so it stays true if the removal is skipped; the `info` finding
+ * says what to do then.
  * A stale sign-off that is kept is still on the PR, where applying it again
  * records nothing, so the message asks for it to be removed first.
  */

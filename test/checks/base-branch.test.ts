@@ -40,6 +40,8 @@ describe('decideBaseBranch', () => {
     expect(findings.map((finding) => finding.effect)).toEqual(['hold']);
     expect(findings[0]?.message).toContain('epic #12');
     expect(findings[0]?.message).toContain('once #12 merges');
+    expect(findings[0]?.release?.waitingOn).toBe('#12 to merge');
+    expect(findings[0]?.release?.clearedBy).toContain('nothing to do about it until then');
   });
 
   it('holds a PR stacked on a non-epic PR until the parent merges', () => {

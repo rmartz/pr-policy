@@ -30,11 +30,10 @@ import type {
   AuthoredCommit,
   AutoMergeFacts,
   CommitAuthorship,
-  Finding,
   PullRequestAuthor,
   PullRequestFacts,
 } from '../../policy.js';
-import type { BuiltInCheck, BuiltInCheckResult } from '../built-in.js';
+import type { BuiltInCheck, BuiltInCheckResult, BuiltInFinding } from '../built-in.js';
 import { DEPENDABOT_LOGIN } from '../dependabot/index.js';
 
 export const AUTO_MERGE_CHECK = 'auto-merge';
@@ -46,7 +45,7 @@ function short(sha: string): string {
   return `\`${sha.slice(0, 7)}\``;
 }
 
-function finding(effect: Finding['effect'], message: string): Finding {
+function finding(effect: 'block' | 'info', message: string): BuiltInFinding {
   return { check: AUTO_MERGE_CHECK, effect, message };
 }
 
