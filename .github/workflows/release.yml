@@ -46,7 +46,7 @@ permissions:
 
 jobs:
   release:
-    uses: rmartz/semantic-release-ci/.github/workflows/semantic-release.yml@9c954629d2d90bbceb6c91e200039a65535e535f # v3.0.8
+    uses: rmartz/semantic-release-ci/.github/workflows/semantic-release.yml@f7cda2864ca0ae134143a24daec4ccc825799b0b # v6.0.1
     with:
       node-version: 26.x
       # Build dist/ before `npm publish` packs it; the shared workflow
